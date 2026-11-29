@@ -12,6 +12,11 @@ struct syntax_error {
     int column
 }
 
+struct parsed_source_result {
+    source_file file
+    syntax_error error
+}
+
 func read_source(string path) string {
     value := std.fs.read_to_string(path)
     if value.is_err() {
@@ -33,6 +38,23 @@ func tokenize(string source) (string[], syntax_error) {
 
 func parse_source(string source) (source_file, syntax_error) {
     return canonical_parse(source)
+}
+
+func parse_source_result(string source) parsed_source_result {
+    file, error := parse_source(source)
+    return parsed_source_result { file: file, error: error }
+}
+
+func parse_source_file(string source) source_file {
+    file, ignored_error := parse_source(source)
+    _ = ignored_error
+    return file
+}
+
+func parse_source_error_diagnostic(string source) string {
+    _ignored_file, error := parse_source(source)
+    if error.message == "" { return "" }
+    return std.prelude.to_string(error.line) + ":" + std.prelude.to_string(error.column) + ": " + error.message
 }
 
 func parse_source_status(string source) int {

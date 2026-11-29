@@ -2,6 +2,8 @@ package compile.internal
 import (
     "compile.internal.semantic"
     "compile.internal.syntax"
+    "compile.internal.mono"
+    "compile.internal.ir.lower"
 )
 
 // Host intrinsic functions for file I/O
@@ -9,6 +11,11 @@ extern "intrinsic" func __host_read_to_string(string path) string
 extern "intrinsic" func __host_write_text_file(string path, string data) int
 extern "intrinsic" func __host_char_at(string source, int index) string
 extern "intrinsic" func host_args() string[]
+
+struct compiler_program_identity {
+    string package_name
+    string entry_symbol
+}
 
 func compiler_main(string[] args) int {
     // Every output mode must reject input aliases before opening an output.
@@ -284,19 +291,94 @@ func compiler_starts_with_trimmed(string line, string prefix) bool {
     return true
 }
 
-// Keep one newline per file, in argument order. Balanced concatenation bounds
-// retained source text to O(bytes * log(files)) in the native lifetime arena.
-func canonical_join_sources(string[] sources) string {
-    return canonical_join_source_range(sources, 0, len(sources))
+func compiler_last_index(string text, string needle) int {
+    if needle == "" || len(text) < len(needle) { return -1 }
+    i := len(text) - len(needle)
+    for i >= 0 {
+        if __host_slice(text, i, i + len(needle)) == needle { return i }
+        i = i - 1
+    }
+    return -1
 }
 
-func canonical_join_source_range(string[] sources, int start, int end) string {
-    if start >= end { return "" }
-    if end - start == 1 { return sources[start] + "\n" }
-    middle := start + (end - start) / 2
-    left := canonical_join_source_range(sources, start, middle)
-    right := canonical_join_source_range(sources, middle, end)
-    return left + right
+func compiler_recover_program_identity(mir_program program) compiler_program_identity {
+    package_name := program.package_name
+    entry_symbol := program.entry_symbol
+    i := 0
+    for i < len(program.functions) {
+        symbol := program.functions[i].symbol
+        split := compiler_last_index(symbol, ".")
+        if split > 0 {
+            candidate_pkg := __host_slice(symbol, 0, split)
+            candidate_name := __host_slice(symbol, split + 1, len(symbol))
+            if package_name == "" { package_name = candidate_pkg }
+            if candidate_name == "main" && entry_symbol == "" {
+                entry_symbol = symbol
+                if package_name == "" { package_name = candidate_pkg }
+                break
+            }
+        }
+        i = i + 1
+    }
+    if entry_symbol == "" && package_name != "" {
+        entry_symbol = package_name + ".main"
+    }
+    return compiler_program_identity { package_name: package_name, entry_symbol: entry_symbol }
+}
+
+func compile_unit_source_to_mir(string source, int file_count) mir_program_result {
+    empty := mir_program { package_name: "", entry_symbol: "", functions: mir_program_function[](), calls: mir_program_call[](), enums: mir_program_enum[](), records: mir_program_record[](), globals: mir_program_global[]() }
+    trace := runtime_env_get("S_CANONICAL_TRACE", "") == "1"
+    progress := runtime_env_get("S_BOOTSTRAP_PROGRESS", "") == "1"
+    if trace { eprintln("canonical: compile-unit MIR pipeline start") }
+    if progress { eprintln("PARSING  0 / " + amd64_integer(file_count) + " files  current=combined source") }
+    if trace { eprintln("canonical: parser begin") }
+    if trace { eprintln("canonical: parser call enter") }
+    parsed, parse_error := compile.internal.syntax.parse_source(source)
+    if trace { eprintln("canonical: parser call return") }
+    if parse_error.message != "" {
+        return mir_program_result { program: empty, error: "canonical parser:" + amd64_integer(parse_error.line) + ": " + parse_error.message }
+    }
+    if trace { eprintln("canonical: parser pkg=" + parsed.pkg) }
+    if parsed.pkg == "" { return mir_program_result { program: empty, error: "canonical parser: missing package declaration" } }
+    if progress { eprintln("PARSING  " + amd64_integer(file_count) + " / " + amd64_integer(file_count) + " files  current=done") }
+    if trace { eprintln("canonical: parser complete") }
+    checked := compile.internal.semantic.check_source_file_for_compile(parsed, source)
+    if len(checked.errors) != 0 {
+        diagnostic := checked.errors[0]
+        return mir_program_result {
+            program: empty,
+            error: "canonical semantic:" + amd64_integer(diagnostic.line) + ":" + amd64_integer(diagnostic.column) + ": " + diagnostic.code + ": " + diagnostic.message,
+        }
+    }
+    annotated := compile.internal.mono.annotate_canonical_calls(parsed, checked, source)
+    if annotated.error != "" { return mir_program_result { program: empty, error: "canonical annotation: " + annotated.error } }
+    specialized := compile.internal.mono.monomorphize_file(annotated.file, checked)
+    if specialized.error != "" { return mir_program_result { program: empty, error: "canonical monomorphization: " + specialized.error } }
+    if specialized.invariant_errors != 0 { return mir_program_result { program: empty, error: "canonical monomorphization: unresolved generic function or call" } }
+    elaborated := compile.internal.mono.elaborate_generic_types(specialized.file)
+    if elaborated.error != "" { return mir_program_result { program: empty, error: "canonical type elaboration: " + elaborated.error } }
+    flattened := compile.internal.mono.flatten_canonical_methods(elaborated.file)
+    if flattened.error != "" { return mir_program_result { program: empty, error: "canonical method lowering: " + flattened.error } }
+    if trace { eprintln("canonical: MIR lowering begin") }
+    lowered := compile.internal.ir.lower.lower_source_program(flattened.file)
+    if lowered.error != "" { return mir_program_result { program: empty, error: lowered.error } }
+    if trace { eprintln("canonical: compile-unit MIR pipeline complete") }
+    if progress { eprintln("CHECK complete") }
+    if trace { eprintln("canonical: MIR complete") }
+    return lowered
+}
+
+// Keep one newline per file, in argument order. Balanced concatenation bounds
+// retained source text to O(bytes * files) while staying bootstrap-stable.
+func canonical_join_sources(string[] sources) string {
+    joined := ""
+    i := 0
+    for i < len(sources) {
+        joined = joined + sources[i] + "\n"
+        i = i + 1
+    }
+    return joined
 }
 
 func handle_compile_unit(string[] args) int {
@@ -337,8 +419,17 @@ func handle_compile_unit(string[] args) int {
     }
     if progress { eprintln("  CHECK " + output) }
     source := canonical_join_sources(sources)
-    mirrored := canonical_source_files_to_mir(source, len(sources))
+    mirrored := compile_unit_source_to_mir(source, len(sources))
     if mirrored.error != "" { eprintln(mirrored.error); return 1 }
+    if mirrored.program.package_name == "" || mirrored.program.entry_symbol == "" {
+        recovered := compiler_recover_program_identity(mirrored.program)
+        mirrored.program.package_name = recovered.package_name
+        mirrored.program.entry_symbol = recovered.entry_symbol
+    }
+    if mirrored.program.package_name == "" || mirrored.program.entry_symbol == "" {
+        eprintln("compiler: missing program identity after MIR lowering")
+        return 1
+    }
     if runtime_env_get("S_CANONICAL_TRACE", "") == "1" { eprintln("canonical: native assembly begin") }
     if progress { eprintln("  CODEGEN " + output) }
     emitted := native_program_assembly(mirrored.program, true)

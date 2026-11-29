@@ -17,6 +17,7 @@
 #define ARM64_MAX_FUNCS 4096
 #define ARM64_MAX_LOCALS 8192
 #define ARM64_MAX_ARGS 16
+#define ARM64_MAX_GLOBALS 8192
 #define ARM64_TEXT_CAP 1024
 
 typedef struct arm64_ir_ins {
@@ -49,7 +50,13 @@ typedef struct arm64_module {
 	arm64_ir_program ir;
 	arm64_function functions[ARM64_MAX_FUNCS];
 	size_t function_count;
+	arm64_local_slot globals[ARM64_MAX_GLOBALS];
+	size_t global_count;
 } arm64_module;
+
+static size_t arm64_literal_counter = 0;
+static bool arm64_is_string_literal(const char *text);
+static const arm64_module *arm64_emitting_module = NULL;
 
 static void arm64_copy_text(char *dst, size_t cap, const char *src) {
 	size_t i = 0;
@@ -152,8 +159,14 @@ static bool arm64_is_integer(const char *text) {
 	return errno == 0 && end && *end == '\0';
 }
 
+static bool arm64_is_string_literal(const char *text) {
+	size_t len = text ? strlen(text) : 0;
+	return len >= 2 && text[0] == '"' && text[len - 1] == '"';
+}
+
 static bool arm64_is_literal(const char *text) {
 	if (!text || !*text) return false;
+	if (arm64_is_string_literal(text)) return true;
 	if (arm64_is_integer(text)) return true;
 	if (strcmp(text, "true") == 0 || strcmp(text, "false") == 0) return true;
 	return false;
@@ -225,12 +238,38 @@ static bool arm64_ensure_slot(arm64_function *fn, const char *name, compile_erro
 	return true;
 }
 
+static int arm64_global_index(const arm64_module *module, const char *name) {
+	size_t i = 0;
+	if (!module || !name) return -1;
+	for (i = 0; i < module->global_count; i++) {
+		if (strcmp(module->globals[i].name, name) == 0) return (int)i;
+	}
+	return -1;
+}
+
+static bool arm64_ensure_global(arm64_module *module, const char *name, compile_error *err) {
+	if (!module || !name || !*name) return true;
+	if (arm64_global_index(module, name) >= 0) return true;
+	if (module->global_count >= ARM64_MAX_GLOBALS) {
+		error_set(err, ERR_SEMANTIC, 0, 0, "too many arm64 standalone globals");
+		return false;
+	}
+	arm64_copy_text(module->globals[module->global_count].name, sizeof(module->globals[module->global_count].name), name);
+	module->globals[module->global_count].offset = 0;
+	module->global_count++;
+	return true;
+}
+
 static bool arm64_analyze_module(arm64_module *module, compile_error *err) {
 	size_t i;
 	int current = -1;
 	module->function_count = 0;
+	module->global_count = 0;
 	for (i = 0; i < module->ir.len; i++) {
 		arm64_ir_ins *ins = &module->ir.ins[i];
+		if (strcmp(ins->op, "NOP") == 0 && strncmp(ins->result, "global-slot:", 12) == 0) {
+			if (!arm64_ensure_global(module, ins->result + 12, err)) return false;
+		}
 		if (!arm64_supported_op(ins->op)) {
 			error_set(err, ERR_SEMANTIC, 0, 0, "arm64 standalone unsupported IR op: %s", ins->op);
 			return false;
@@ -290,6 +329,130 @@ static bool arm64_slot_offset(const arm64_function *fn, const char *name, int *o
 	return true;
 }
 
+static bool arm64_emit_load_value(FILE *out, const arm64_function *fn, const char *operand, const char *reg, compile_error *err);
+static bool arm64_emit_load_literal(FILE *out, const char *literal, const char *reg, compile_error *err);
+static bool arm64_decode_string_literal(const char *literal, unsigned char **bytes_out, size_t *len_out, compile_error *err);
+static bool arm64_emit_stack_store(FILE *out, const char *reg, int offset, compile_error *err);
+static bool arm64_emit_global_load(FILE *out, int index, const char *reg, compile_error *err);
+static bool arm64_emit_global_store(FILE *out, int index, const char *reg, compile_error *err);
+
+static bool arm64_is_projection_path(const char *text) {
+	const char *dot = NULL;
+	if (!text || !*text) return false;
+	if (!arm64_is_variable(text)) return false;
+	dot = strchr(text, '.');
+	return dot != NULL && dot != text && dot[1] != '\0';
+}
+
+static bool arm64_projection_root(const char *path, char *root, size_t root_cap) {
+	const char *dot = strchr(path, '.');
+	size_t n = 0;
+	if (!dot || dot == path || !root || root_cap == 0) return false;
+	n = (size_t)(dot - path);
+	if (n + 1 > root_cap) return false;
+	memcpy(root, path, n);
+	root[n] = '\0';
+	return true;
+}
+
+static bool arm64_emit_projection(FILE *out, const arm64_function *fn, const char *path, const char *reg, bool store, const char *store_reg, compile_error *err) {
+	char root[ARM64_TEXT_CAP];
+	char subpath_literal[ARM64_TEXT_CAP];
+	int root_offset = 0;
+	int root_global = -1;
+	const char *start = NULL;
+	const char *cursor = NULL;
+	if (!arm64_projection_root(path, root, sizeof(root))) return false;
+	if (!arm64_slot_offset(fn, root, &root_offset)) {
+		root_global = arm64_global_index(arm64_emitting_module, root);
+		if (root_global < 0) return false;
+	}
+	if (store) {
+		const char *subpath = strchr(path, '.');
+		size_t n = 0;
+		if (!subpath || !subpath[1]) return false;
+		subpath++;
+		n = strlen(subpath);
+		if (n + 3 >= sizeof(subpath_literal)) {
+			error_set(err, ERR_SEMANTIC, 0, 0, "arm64 standalone projection path too long: %s", path);
+			return false;
+		}
+		subpath_literal[0] = '"';
+		memcpy(subpath_literal + 1, subpath, n);
+		subpath_literal[n + 1] = '"';
+		subpath_literal[n + 2] = '\0';
+		if (fprintf(out, "    mov x15, %s\n", store_reg) < 0) {
+			error_set(err, ERR_SEMANTIC, 0, 0, "failed writing arm64 standalone projection value save");
+			return false;
+		}
+		if (!arm64_emit_load_value(out, fn, root, "x0", err)) return false;
+		if (!arm64_emit_load_literal(out, subpath_literal, "x1", err)) return false;
+		if (fprintf(out, "    mov x2, x15\n    bl s_record_set_path\n") < 0) {
+			error_set(err, ERR_SEMANTIC, 0, 0, "failed writing arm64 standalone projection set-path");
+			return false;
+		}
+		if (root_global >= 0) {
+			if (!arm64_emit_global_store(out, root_global, "x0", err)) return false;
+		} else {
+			if (!arm64_emit_stack_store(out, "x0", root_offset, err)) return false;
+		}
+		return true;
+	}
+	if (!arm64_emit_load_value(out, fn, root, "x0", err)) return false;
+	start = strchr(path, '.');
+	if (!start) return false;
+	cursor = start + 1;
+	for (;;) {
+		const char *next = strchr(cursor, '.');
+		size_t n = next ? (size_t)(next - cursor) : strlen(cursor);
+		char key_literal[ARM64_TEXT_CAP];
+		bool is_last = next == NULL;
+		if (n == 0 || n + 3 >= sizeof(key_literal)) {
+			error_set(err, ERR_SEMANTIC, 0, 0, "arm64 standalone invalid projection path: %s", path);
+			return false;
+		}
+		key_literal[0] = '"';
+		memcpy(key_literal + 1, cursor, n);
+		key_literal[n + 1] = '"';
+		key_literal[n + 2] = '\0';
+		if (!arm64_emit_load_literal(out, key_literal, "x1", err)) return false;
+		if (fprintf(out, "    bl s_record_get\n") < 0) {
+			error_set(err, ERR_SEMANTIC, 0, 0, "failed writing arm64 standalone projection load");
+			return false;
+		}
+		if (is_last) break;
+		cursor = next + 1;
+	}
+	if (!store && strcmp(reg, "x0") != 0) {
+		if (fprintf(out, "    mov %s, x0\n", reg) < 0) {
+			error_set(err, ERR_SEMANTIC, 0, 0, "failed writing arm64 standalone projection result");
+			return false;
+		}
+	}
+	return true;
+}
+
+static bool arm64_decode_path_literal(const char *literal, char *out, size_t cap, compile_error *err) {
+	unsigned char *bytes = NULL;
+	size_t len = 0;
+	if (!arm64_is_string_literal(literal)) return false;
+	if (!arm64_decode_string_literal(literal, &bytes, &len, err)) return false;
+	if (memchr(bytes, '\0', len) != NULL) {
+		free(bytes);
+		error_set(err, ERR_SEMANTIC, 0, 0, "arm64 standalone path literal contains NUL");
+		return false;
+	}
+	if (len + 1 > cap) {
+		free(bytes);
+		error_set(err, ERR_SEMANTIC, 0, 0, "arm64 standalone path literal too long");
+		return false;
+	}
+	memcpy(out, bytes, len);
+	out[len] = '\0';
+	free(bytes);
+	return true;
+}
+
 static bool arm64_emit_u64_immediate(FILE *out, const char *reg, uint64_t value, compile_error *err) {
 	bool emitted = false;
 	int shift = 0;
@@ -310,9 +473,72 @@ write_error:
 	return false;
 }
 
+static bool arm64_decode_string_literal(const char *literal, unsigned char **bytes_out, size_t *len_out, compile_error *err) {
+	size_t src = 1;
+	size_t end = strlen(literal) - 1;
+	size_t cap = end > src ? end - src : 0;
+	size_t len = 0;
+	unsigned char *bytes = NULL;
+	if (!bytes_out || !len_out || end < src) {
+		error_set(err, ERR_SEMANTIC, 0, 0, "arm64 standalone invalid string literal");
+		return false;
+	}
+	bytes = cap > 0 ? (unsigned char *)malloc(cap) : NULL;
+	while (src < end) {
+		unsigned char c = (unsigned char)literal[src++];
+		if (c == '\\') {
+			if (src >= end) {
+				free(bytes);
+				error_set(err, ERR_SEMANTIC, 0, 0, "arm64 standalone invalid string escape");
+				return false;
+			}
+			c = (unsigned char)literal[src++];
+			if (c == 'n') c = '\n';
+			else if (c == 'r') c = '\r';
+			else if (c == 't') c = '\t';
+			else if (c == '\\') c = '\\';
+			else if (c == '"') c = '"';
+		}
+		if (bytes) bytes[len] = c;
+		len++;
+	}
+	*bytes_out = bytes;
+	*len_out = len;
+	return true;
+}
+
 static bool arm64_emit_load_literal(FILE *out, const char *literal, const char *reg, compile_error *err) {
 	long long signed_value = 0;
 	uint64_t value = 0;
+	if (arm64_is_string_literal(literal)) {
+		unsigned char *bytes = NULL;
+		size_t len = 0;
+		size_t i = 0;
+		size_t id = arm64_literal_counter++;
+		if (!arm64_decode_string_literal(literal, &bytes, &len, err)) return false;
+		if (fprintf(out,
+			"    .pushsection .rodata\n"
+			"    .balign 8\n"
+			".Ls_literal_%zu:\n"
+			"    .xword 2\n"
+			"    .xword %zu\n",
+			id, len) < 0) goto string_write_error;
+		for (i = 0; i < len; i++) {
+			if (fprintf(out, "    .byte %u\n", (unsigned)bytes[i]) < 0) goto string_write_error;
+		}
+		if (fprintf(out,
+			"    .byte 0\n"
+			"    .popsection\n"
+			"    adrp %s, .Ls_literal_%zu\n"
+			"    add %s, %s, :lo12:.Ls_literal_%zu\n",
+			reg, id, reg, reg, id) < 0) goto string_write_error;
+		free(bytes);
+		return true;
+string_write_error:
+		free(bytes);
+		error_set(err, ERR_SEMANTIC, 0, 0, "failed writing arm64 standalone string literal");
+		return false;
+	}
 	if (strcmp(literal, "true") == 0) literal = "1";
 	if (strcmp(literal, "false") == 0) literal = "0";
 	if (!arm64_is_integer(literal)) {
@@ -352,8 +578,33 @@ static bool arm64_emit_stack_store(FILE *out, const char *reg, int offset, compi
 	return true;
 }
 
+static bool arm64_emit_global_load(FILE *out, int index, const char *reg, compile_error *err) {
+	if (fprintf(out,
+		"    adrp x12, .Ls_global_%d\n"
+		"    add x12, x12, :lo12:.Ls_global_%d\n"
+		"    ldr %s, [x12]\n",
+		index, index, reg) < 0) {
+		error_set(err, ERR_SEMANTIC, 0, 0, "failed writing arm64 standalone global load");
+		return false;
+	}
+	return true;
+}
+
+static bool arm64_emit_global_store(FILE *out, int index, const char *reg, compile_error *err) {
+	if (fprintf(out,
+		"    adrp x12, .Ls_global_%d\n"
+		"    add x12, x12, :lo12:.Ls_global_%d\n"
+		"    str %s, [x12]\n",
+		index, index, reg) < 0) {
+		error_set(err, ERR_SEMANTIC, 0, 0, "failed writing arm64 standalone global store");
+		return false;
+	}
+	return true;
+}
+
 static bool arm64_emit_load_value(FILE *out, const arm64_function *fn, const char *operand, const char *reg, compile_error *err) {
 	int offset = 0;
+	int global_index = -1;
 	if (!operand || !*operand || strcmp(operand, "_") == 0) {
 		error_set(err, ERR_SEMANTIC, 0, 0, "arm64 standalone missing operand");
 		return false;
@@ -361,6 +612,11 @@ static bool arm64_emit_load_value(FILE *out, const arm64_function *fn, const cha
 	if (arm64_is_literal(operand)) {
 		return arm64_emit_load_literal(out, operand, reg, err);
 	}
+	if (arm64_is_projection_path(operand)) {
+		if (arm64_emit_projection(out, fn, operand, reg, false, "xzr", err)) return true;
+	}
+	global_index = arm64_global_index(arm64_emitting_module, operand);
+	if (global_index >= 0) return arm64_emit_global_load(out, global_index, reg, err);
 	if (!arm64_slot_offset(fn, operand, &offset)) {
 		error_set(err, ERR_SEMANTIC, 0, 0, "arm64 standalone unknown value %s in %s", operand, fn->name);
 		return false;
@@ -370,7 +626,13 @@ static bool arm64_emit_load_value(FILE *out, const arm64_function *fn, const cha
 
 static bool arm64_emit_store_value(FILE *out, const arm64_function *fn, const char *name, const char *reg, compile_error *err) {
 	int offset = 0;
+	int global_index = -1;
 	if (!arm64_is_variable(name)) return true;
+	if (arm64_is_projection_path(name)) {
+		if (arm64_emit_projection(out, fn, name, "xzr", true, reg, err)) return true;
+	}
+	global_index = arm64_global_index(arm64_emitting_module, name);
+	if (global_index >= 0) return arm64_emit_global_store(out, global_index, reg, err);
 	if (!arm64_slot_offset(fn, name, &offset)) {
 		error_set(err, ERR_SEMANTIC, 0, 0, "arm64 standalone unknown destination %s in %s", name, fn->name);
 		return false;
@@ -435,6 +697,53 @@ static const char *arm64_defined_function_name(const arm64_module *module, const
 	return NULL;
 }
 
+static int arm64_function_index(const arm64_module *module, const char *name) {
+	size_t i;
+	for (i = 0; i < module->function_count; i++) {
+		if (strcmp(module->functions[i].name, name) == 0) return (int)i;
+	}
+	return -1;
+}
+
+static bool arm64_collect_reachable_functions(const arm64_module *module, bool *reachable, compile_error *err) {
+	size_t queue[ARM64_MAX_FUNCS];
+	size_t qh = 0;
+	size_t qt = 0;
+	size_t i;
+	const char *main_name = arm64_defined_function_name(module, "main");
+	if (!main_name) {
+		error_set(err, ERR_SEMANTIC, 0, 0, "arm64 standalone missing main entry");
+		return false;
+	}
+	memset(reachable, 0, module->function_count * sizeof(bool));
+	{
+		int main_index = arm64_function_index(module, main_name);
+		if (main_index < 0) {
+			error_set(err, ERR_SEMANTIC, 0, 0, "arm64 standalone failed resolving main entry");
+			return false;
+		}
+		reachable[main_index] = true;
+		queue[qt++] = (size_t)main_index;
+	}
+	while (qh < qt) {
+		size_t fn_index = queue[qh++];
+		const arm64_function *fn = &module->functions[fn_index];
+		for (i = fn->begin + 1; i < fn->end; i++) {
+			const arm64_ir_ins *ins = &module->ir.ins[i];
+			const char *defined = NULL;
+			int callee = -1;
+			if (strcmp(ins->op, "CALL") != 0) continue;
+			defined = arm64_defined_function_name(module, ins->operand1);
+			if (!defined) continue;
+			callee = arm64_function_index(module, defined);
+			if (callee < 0 || reachable[callee]) continue;
+			reachable[callee] = true;
+			queue[qt++] = (size_t)callee;
+		}
+	}
+	return true;
+}
+
 static bool arm64_emit_instruction(FILE *out, const arm64_module *module, const arm64_function *fn, const arm64_ir_ins *ins, size_t ins_index, const char *label_prefix, char args[ARM64_MAX_ARGS][ARM64_TEXT_CAP], int *arg_count, compile_error *err) {
 	char symbol[ARM64_TEXT_CAP];
 	if (strcmp(ins->op, "NOP") == 0 || strcmp(ins->op, "FUNC_BEGIN") == 0 || strcmp(ins->op, "FUNC_END") == 0) return true;
@@ -485,6 +794,7 @@ static bool arm64_emit_instruction(FILE *out, const arm64_module *module, const 
 		const char *runtime = NULL;
 		const char *defined = NULL;
 		char callee_symbol[ARM64_TEXT_CAP];
+		char receiver_path[ARM64_TEXT_CAP];
 		int expected = atoi(ins->operand2);
 		int first_arg = 0;
 		int stack_arg_count = 0;
@@ -495,6 +805,40 @@ static bool arm64_emit_instruction(FILE *out, const arm64_module *module, const 
 			return false;
 		}
 		first_arg = *arg_count - expected;
+		if (strcmp(ins->operand1, "__vec_len") == 0 && expected == 1) {
+			if (!arm64_decode_path_literal(args[first_arg], receiver_path, sizeof(receiver_path), err)) {
+				error_set(err, ERR_SEMANTIC, 0, 0, "arm64 standalone __vec_len expects receiver path literal");
+				return false;
+			}
+			if (!arm64_emit_load_value(out, fn, receiver_path, "x0", err)) return false;
+			if (fprintf(out, "    bl s_value_len\n") < 0) goto write_error;
+			*arg_count = first_arg;
+			return arm64_emit_store_value(out, fn, ins->result, "x0", err);
+		}
+		if (strcmp(ins->operand1, "__vec_set") == 0 && expected == 3) {
+			if (!arm64_decode_path_literal(args[first_arg], receiver_path, sizeof(receiver_path), err)) {
+				error_set(err, ERR_SEMANTIC, 0, 0, "arm64 standalone __vec_set expects receiver path literal");
+				return false;
+			}
+			if (!arm64_emit_load_value(out, fn, receiver_path, "x0", err)) return false;
+			if (!arm64_emit_load_value(out, fn, args[first_arg + 1], "x1", err)) return false;
+			if (!arm64_emit_load_value(out, fn, args[first_arg + 2], "x2", err)) return false;
+			if (fprintf(out, "    bl s_index_set\n    mov x9, #1\n") < 0) goto write_error;
+			*arg_count = first_arg;
+			return arm64_emit_store_value(out, fn, ins->result, "x9", err);
+		}
+		if (strcmp(ins->operand1, "__vec_push") == 0 && expected == 2) {
+			if (!arm64_decode_path_literal(args[first_arg], receiver_path, sizeof(receiver_path), err)) {
+				error_set(err, ERR_SEMANTIC, 0, 0, "arm64 standalone __vec_push expects receiver path literal");
+				return false;
+			}
+			if (!arm64_emit_load_value(out, fn, receiver_path, "x0", err)) return false;
+			if (!arm64_emit_load_value(out, fn, args[first_arg + 1], "x1", err)) return false;
+			if (fprintf(out, "    bl s_array_append\n") < 0) goto write_error;
+			if (!arm64_emit_store_value(out, fn, receiver_path, "x0", err)) return false;
+			*arg_count = first_arg;
+			return arm64_emit_store_value(out, fn, ins->result, "x0", err);
+		}
 		for (i = 0; i < expected && i < 8; i++) {
 			char reg[8];
 			snprintf(reg, sizeof(reg), "x%d", i);
@@ -531,7 +875,8 @@ static bool arm64_emit_instruction(FILE *out, const arm64_module *module, const 
 		return arm64_emit_store_value(out, fn, ins->result, "x0", err);
 	}
 	if (strcmp(ins->op, "ARRAY_NEW") == 0) {
-		if (fprintf(out, "    mov x0, #1\n    bl s_array_new\n") < 0) {
+		if (!arm64_emit_load_value(out, fn, ins->operand2, "x0", err)) return false;
+		if (fprintf(out, "    bl s_array_new\n") < 0) {
 			error_set(err, ERR_SEMANTIC, 0, 0, "failed writing arm64 standalone call");
 			return false;
 		}
@@ -559,7 +904,7 @@ static bool arm64_emit_instruction(FILE *out, const arm64_module *module, const 
 	if (!arm64_emit_load_value(out, fn, ins->operand1, "x9", err)) return false;
 	if (!arm64_emit_load_value(out, fn, ins->operand2, "x10", err)) return false;
 	if (strcmp(ins->op, "ADD") == 0) {
-		if (fprintf(out, "    add x9, x9, x10\n") < 0) goto write_error;
+		if (fprintf(out, "    mov x0, x9\n    mov x1, x10\n    bl s_value_add\n    mov x9, x0\n") < 0) goto write_error;
 	} else if (strcmp(ins->op, "SUB") == 0) {
 		if (fprintf(out, "    sub x9, x9, x10\n") < 0) goto write_error;
 	} else if (strcmp(ins->op, "MUL") == 0) {
@@ -569,17 +914,17 @@ static bool arm64_emit_instruction(FILE *out, const arm64_module *module, const 
 	} else if (strcmp(ins->op, "MOD") == 0) {
 		if (fprintf(out, "    cmp x10, #0\n    b.ne .L_%s_mod_ok_%zu\n    mov x0, #86\n    mov x8, #93\n    svc #0\n.L_%s_mod_ok_%zu:\n    sdiv x11, x9, x10\n    msub x9, x11, x10, x9\n", label_prefix, ins_index, label_prefix, ins_index) < 0) goto write_error;
 	} else if (strcmp(ins->op, "CMP_EQ") == 0) {
-		if (fprintf(out, "    cmp x9, x10\n    cset x9, eq\n") < 0) goto write_error;
+		if (fprintf(out, "    mov x0, x9\n    mov x1, x10\n    bl s_cmp\n    cmp x0, #0\n    cset x9, eq\n") < 0) goto write_error;
 	} else if (strcmp(ins->op, "CMP_NE") == 0) {
-		if (fprintf(out, "    cmp x9, x10\n    cset x9, ne\n") < 0) goto write_error;
+		if (fprintf(out, "    mov x0, x9\n    mov x1, x10\n    bl s_cmp\n    cmp x0, #0\n    cset x9, ne\n") < 0) goto write_error;
 	} else if (strcmp(ins->op, "CMP_LT") == 0) {
-		if (fprintf(out, "    cmp x9, x10\n    cset x9, lt\n") < 0) goto write_error;
+		if (fprintf(out, "    mov x0, x9\n    mov x1, x10\n    bl s_cmp\n    cmp x0, #0\n    cset x9, lt\n") < 0) goto write_error;
 	} else if (strcmp(ins->op, "CMP_LE") == 0) {
-		if (fprintf(out, "    cmp x9, x10\n    cset x9, le\n") < 0) goto write_error;
+		if (fprintf(out, "    mov x0, x9\n    mov x1, x10\n    bl s_cmp\n    cmp x0, #0\n    cset x9, le\n") < 0) goto write_error;
 	} else if (strcmp(ins->op, "CMP_GT") == 0) {
-		if (fprintf(out, "    cmp x9, x10\n    cset x9, gt\n") < 0) goto write_error;
+		if (fprintf(out, "    mov x0, x9\n    mov x1, x10\n    bl s_cmp\n    cmp x0, #0\n    cset x9, gt\n") < 0) goto write_error;
 	} else if (strcmp(ins->op, "CMP_GE") == 0) {
-		if (fprintf(out, "    cmp x9, x10\n    cset x9, ge\n") < 0) goto write_error;
+		if (fprintf(out, "    mov x0, x9\n    mov x1, x10\n    bl s_cmp\n    cmp x0, #0\n    cset x9, ge\n") < 0) goto write_error;
 	} else {
 		error_set(err, ERR_SEMANTIC, 0, 0, "arm64 standalone unsupported IR op: %s", ins->op);
 		return false;
@@ -594,12 +939,18 @@ static bool arm64_emit_runtime_helpers(FILE *out, compile_error *err) {
 	if (fprintf(out,
 		".bss\n"
 		".balign 16\n"
-		".Ls_heap_storage:\n"
-		"    .skip 8388608\n"
-		".Ls_heap_storage_end:\n"
+		".global s_heap_storage_begin\n"
+		".global s_heap_storage_end\n"
+		".global s_heap_cursor\n"
+		"s_heap_storage_begin:\n"
+		"    .skip 67108864\n"
+		"s_heap_storage_end:\n"
 		".data\n"
 		".balign 8\n"
-		".Ls_heap_cursor:\n"
+		"s_heap_cursor:\n"
+		"    .xword 0\n"
+		".global s_projection_store_tmp\n"
+		"s_projection_store_tmp:\n"
 		"    .xword 0\n"
 		".text\n"
 		".global s_alloc\n"
@@ -607,16 +958,16 @@ static bool arm64_emit_runtime_helpers(FILE *out, compile_error *err) {
 		"s_alloc:\n"
 		"    add x11, x0, #15\n"
 		"    and x11, x11, #0xfffffffffffffff0\n"
-		"    adrp x9, .Ls_heap_cursor\n"
-		"    add x9, x9, :lo12:.Ls_heap_cursor\n"
+		"    adrp x9, s_heap_cursor\n"
+		"    add x9, x9, :lo12:s_heap_cursor\n"
 		"    ldr x10, [x9]\n"
 		"    cbnz x10, 1f\n"
-		"    adrp x10, .Ls_heap_storage\n"
-		"    add x10, x10, :lo12:.Ls_heap_storage\n"
+		"    adrp x10, s_heap_storage_begin\n"
+		"    add x10, x10, :lo12:s_heap_storage_begin\n"
 		"1:\n"
 		"    add x12, x10, x11\n"
-		"    adrp x13, .Ls_heap_storage_end\n"
-		"    add x13, x13, :lo12:.Ls_heap_storage_end\n"
+		"    adrp x13, s_heap_storage_end\n"
+		"    add x13, x13, :lo12:s_heap_storage_end\n"
 		"    cmp x12, x13\n"
 		"    b.hi 2f\n"
 		"    str x12, [x9]\n"
@@ -629,21 +980,24 @@ static bool arm64_emit_runtime_helpers(FILE *out, compile_error *err) {
 		".global s_value_len\n"
 		".type s_value_len, %%function\n"
 		"s_value_len:\n"
-		"    tbnz x0, #0, 1f\n"
 		"    cbz x0, 1f\n"
+		"    mov x2, #0xffff\n"
+		"    cmp x0, x2\n"
+		"    b.ls 1f\n"
+		"    and x2, x0, #7\n"
+		"    cbnz x2, 1f\n"
 		"    ldr x1, [x0, #8]\n"
-		"    lsl x1, x1, #1\n"
-		"    add x0, x1, #1\n"
+		"    mov x0, x1\n"
 		"    ret\n"
 		"1:\n"
-		"    mov x0, #1\n"
+		"    mov x0, #0\n"
 		"    ret\n"
 		".size s_value_len, .-s_value_len\n"
 		".global s_array_new\n"
 		".type s_array_new, %%function\n"
 		"s_array_new:\n"
 		"    stp x19, x30, [sp, #-16]!\n"
-		"    asr x19, x0, #1\n"
+		"    mov x19, x0\n"
 		"    cmp x19, #0\n"
 		"    b.lt 3f\n"
 		"    mov x9, #16\n"
@@ -657,7 +1011,7 @@ static bool arm64_emit_runtime_helpers(FILE *out, compile_error *err) {
 		"4:\n"
 		"    cmp x11, x19\n"
 		"    b.ge 5f\n"
-		"    mov x12, #1\n"
+		"    mov x12, #0\n"
 		"    str x12, [x0, #16]\n"
 		"    add x0, x0, #8\n"
 		"    add x11, x11, #1\n"
@@ -675,11 +1029,14 @@ static bool arm64_emit_runtime_helpers(FILE *out, compile_error *err) {
 		".type s_index_get, %%function\n"
 		"s_index_get:\n"
 		"    cbz x0, 6f\n"
-		"    tbnz x0, #0, 6f\n"
+		"    mov x3, #0xffff\n"
+		"    cmp x0, x3\n"
+		"    b.ls 6f\n"
+		"    and x3, x0, #7\n"
+		"    cbnz x3, 6f\n"
 		"    ldr x9, [x0]\n"
 		"    cmp x9, #4\n"
 		"    b.ne 6f\n"
-		"    asr x1, x1, #1\n"
 		"    cmp x1, #0\n"
 		"    b.lt 6f\n"
 		"    ldr x9, [x0, #8]\n"
@@ -689,18 +1046,21 @@ static bool arm64_emit_runtime_helpers(FILE *out, compile_error *err) {
 		"    ldr x0, [x10, x1, lsl #3]\n"
 		"    ret\n"
 		"6:\n"
-		"    mov x0, #1\n"
+		"    mov x0, #0\n"
 		"    ret\n"
 		".size s_index_get, .-s_index_get\n"
 		".global s_index_set\n"
 		".type s_index_set, %%function\n"
 		"s_index_set:\n"
 		"    cbz x0, 7f\n"
-		"    tbnz x0, #0, 7f\n"
+		"    mov x3, #0xffff\n"
+		"    cmp x0, x3\n"
+		"    b.ls 7f\n"
+		"    and x3, x0, #7\n"
+		"    cbnz x3, 7f\n"
 		"    ldr x9, [x0]\n"
 		"    cmp x9, #4\n"
 		"    b.ne 7f\n"
-		"    asr x1, x1, #1\n"
 		"    cmp x1, #0\n"
 		"    b.lt 7f\n"
 		"    ldr x9, [x0, #8]\n"
@@ -711,7 +1071,7 @@ static bool arm64_emit_runtime_helpers(FILE *out, compile_error *err) {
 		"    mov x0, x2\n"
 		"    ret\n"
 		"7:\n"
-		"    mov x0, #1\n"
+		"    mov x0, #0\n"
 		"    ret\n"
 		".size s_index_set, .-s_index_set\n"
 		".global s_array_append\n"
@@ -723,17 +1083,17 @@ static bool arm64_emit_runtime_helpers(FILE *out, compile_error *err) {
 		"    mov x20, x1\n"
 		"    mov x21, #0\n"
 		"    cbz x19, 8f\n"
-		"    cmp x19, #1\n"
-		"    b.eq 8f\n"
-		"    tbnz x19, #0, 11f\n"
+		"    mov x9, #0xffff\n"
+		"    cmp x19, x9\n"
+		"    b.ls 11f\n"
+		"    and x9, x19, #7\n"
+		"    cbnz x9, 11f\n"
 		"    ldr x9, [x19]\n"
 		"    cmp x9, #4\n"
 		"    b.ne 11f\n"
 		"    ldr x21, [x19, #8]\n"
 		"8:\n"
 		"    add x0, x21, #1\n"
-		"    lsl x0, x0, #1\n"
-		"    add x0, x0, #1\n"
 		"    bl s_array_new\n"
 		"    cbz x0, 10f\n"
 		"    mov x9, #0\n"
@@ -763,14 +1123,61 @@ static bool arm64_emit_runtime_helpers(FILE *out, compile_error *err) {
 	return true;
 }
 
+static bool arm64_emit_global_storage(FILE *out, const arm64_module *module, compile_error *err) {
+	size_t i = 0;
+	if (!module || module->global_count == 0) return true;
+	if (fprintf(out, ".bss\n.balign 8\n") < 0) {
+		error_set(err, ERR_SEMANTIC, 0, 0, "failed writing arm64 standalone global section");
+		return false;
+	}
+	for (i = 0; i < module->global_count; i++) {
+		if (fprintf(out, ".Ls_global_%zu:\n    .xword 0\n", i) < 0) {
+			error_set(err, ERR_SEMANTIC, 0, 0, "failed writing arm64 standalone global slot");
+			return false;
+		}
+	}
+	if (fprintf(out, ".text\n") < 0) {
+		error_set(err, ERR_SEMANTIC, 0, 0, "failed restoring arm64 standalone text section");
+		return false;
+	}
+	return true;
+}
+
 static bool arm64_emit_assembly(FILE *out, const arm64_module *module, compile_error *err) {
 	size_t i;
-	if (fprintf(out, ".text\n") < 0) {
+	bool reachable[ARM64_MAX_FUNCS];
+	if (fprintf(out,
+		".pushsection .rodata\n"
+		".global s_literal_rodata_begin\n"
+		"s_literal_rodata_begin:\n"
+		"    .byte 0\n"
+		".popsection\n"
+		".text\n") < 0) {
 		error_set(err, ERR_SEMANTIC, 0, 0, "failed writing arm64 standalone assembly");
 		return false;
 	}
+	if (!arm64_collect_reachable_functions(module, reachable, err)) return false;
+	if (!arm64_emit_global_storage(out, module, err)) return false;
+	arm64_emitting_module = module;
 	if (fprintf(out, ".global _start\n.type _start, %%function\n_start:\n") < 0) return false;
-	if (fprintf(out, "    bl s_fn_main\n    mov x8, #93\n    svc #0\n") < 0) return false;
+	if (fprintf(out,
+		"    mov x9, sp\n"
+		"    ldr x10, [x9]\n"
+		"    adrp x11, s_host_argc\n"
+		"    add x11, x11, :lo12:s_host_argc\n"
+		"    str x10, [x11]\n"
+		"    add x12, x9, #8\n"
+		"    adrp x11, s_host_argv\n"
+		"    add x11, x11, :lo12:s_host_argv\n"
+		"    str x12, [x11]\n"
+		"    add x13, x12, x10, lsl #3\n"
+		"    add x13, x13, #8\n"
+		"    adrp x11, s_host_envp\n"
+		"    add x11, x11, :lo12:s_host_envp\n"
+		"    str x13, [x11]\n"
+		"    bl s_fn_main\n"
+		"    mov x8, #93\n"
+		"    svc #0\n") < 0) return false;
 	if (fprintf(out, ".L_divzero:\n    mov x0, #86\n    mov x8, #93\n    svc #0\n") < 0) return false;
 	if (!arm64_emit_runtime_helpers(out, err)) return false;
 	for (i = 0; i < module->function_count; i++) {
@@ -781,6 +1188,7 @@ static bool arm64_emit_assembly(FILE *out, const arm64_module *module, compile_e
 		char pending_args[ARM64_MAX_ARGS][ARM64_TEXT_CAP];
 		int pending_arg_count = 0;
 		const arm64_function *fn = &module->functions[i];
+		if (!reachable[i]) continue;
 		arm64_symbol_text(fn->name, fn_symbol, sizeof(fn_symbol));
 		if (strlen(fn_symbol) + 5 >= sizeof(label_prefix)) {
 			error_set(err, ERR_SEMANTIC, 0, 0, "arm64 standalone function symbol is too long: %s", fn->name);
@@ -823,6 +1231,12 @@ static bool arm64_emit_assembly(FILE *out, const arm64_module *module, compile_e
 		if (!arm64_emit_adjust_sp(out, false, fn->frame_size, err)) return false;
 		if (fprintf(out, "    ldp x29, x30, [sp], #16\n    ret\n") < 0) return false;
 	}
+	if (fprintf(out,
+		".pushsection .rodata\n"
+		".global s_literal_rodata_end\n"
+		"s_literal_rodata_end:\n"
+		"    .byte 0\n"
+		".popsection\n") < 0) return false;
 	if (fprintf(out, ".section .note.GNU-stack,\"\",@progbits\n") < 0) return false;
 	return true;
 }
@@ -848,6 +1262,7 @@ static bool arm64_run_tool(char *const argv[], compile_error *err) {
 		error_set(err, ERR_SEMANTIC, 0, 0, "standalone tool failed: %s", argv[0]);
 		return false;
 	}
+	arm64_emitting_module = NULL;
 	return true;
 }
 
@@ -917,30 +1332,53 @@ bool emit_standalone_arm64_from_ir_file(const char *input_ir_path, const char *o
 	char temp_dir[] = "/tmp/s_standalone_arm64-XXXXXX";
 	char asm_path[256];
 	char obj_path[256];
+	char runtime_obj_path[256];
+	char runtime_source[1024];
+	const char *root = getenv("S_SOURCE_ROOT");
 	const char *assembler = getenv("S_BOOTSTRAP_AS");
 	const char *linker = getenv("S_BOOTSTRAP_LD");
+	const char *cc = getenv("S_BOOTSTRAP_CC");
 	char *as_program[] = {(char *)(assembler && *assembler ? assembler : "as"), "-o", obj_path, asm_path, NULL};
-	char *ld_program[] = {(char *)(linker && *linker ? linker : "ld"), "-static", "-nostdlib", "-e", "_start", "-o", (char *)output_binary_path, obj_path, NULL};
+	char *cc_runtime[] = {
+		(char *)(cc && *cc ? cc : "cc"),
+		"-std=c11",
+		"-O2",
+		"-fno-stack-protector",
+		"-fno-builtin",
+		"-ffreestanding",
+		"-fno-pic",
+		"-c",
+		"-o", runtime_obj_path,
+		runtime_source,
+		NULL
+	};
+	char *ld_program[] = {(char *)(linker && *linker ? linker : "ld"), "-static", "-nostdlib", "-e", "_start", "-o", (char *)output_binary_path, runtime_obj_path, obj_path, NULL};
 	if (!mkdtemp(temp_dir)) {
 		error_set(err, ERR_SEMANTIC, 0, 0, "failed to create arm64 standalone temporary directory: %s", strerror(errno));
 		return false;
 	}
+	if (!root || !*root) root = ".";
 	snprintf(asm_path, sizeof(asm_path), "%s/program.s", temp_dir);
 	snprintf(obj_path, sizeof(obj_path), "%s/program.o", temp_dir);
+	snprintf(runtime_obj_path, sizeof(runtime_obj_path), "%s/runtime.o", temp_dir);
+	snprintf(runtime_source, sizeof(runtime_source), "%s/src/runtime/selfhost_linux_arm64_runtime.c", root);
 	if (!emit_standalone_arm64_assembly_from_ir_file(input_ir_path, asm_path, err)) {
 		unlink(asm_path);
 		unlink(obj_path);
+		unlink(runtime_obj_path);
 		rmdir(temp_dir);
 		return false;
 	}
-	if (!arm64_run_tool(as_program, err) || !arm64_run_tool(ld_program, err)) {
+	if (!arm64_run_tool(cc_runtime, err) || !arm64_run_tool(as_program, err) || !arm64_run_tool(ld_program, err)) {
 		unlink(asm_path);
 		unlink(obj_path);
+		unlink(runtime_obj_path);
 		rmdir(temp_dir);
 		return false;
 	}
 	unlink(asm_path);
 	unlink(obj_path);
+	unlink(runtime_obj_path);
 	rmdir(temp_dir);
 	return true;
 }

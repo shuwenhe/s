@@ -63,6 +63,16 @@ func program_item_package(source_file src, int index) string {
     return src.pkg
 }
 
+func program_primary_package(source_file src) string {
+    if src.pkg != "" { return src.pkg }
+    i := 0
+    for i < len(src.item_packages) {
+        if src.item_packages[i] != "" { return src.item_packages[i] }
+        i = i + 1
+    }
+    return ""
+}
+
 // Repeated declarations of one external contract do not define another
 // function. Compare canonical signature types; conflicting declarations and
 // ordinary definitions still reach the independent duplicate-symbol gate.
@@ -766,6 +776,7 @@ func lower_source_program(source_file initial) mir_program_result {
     trace := runtime_env_get("S_CANONICAL_TRACE", "") == "1"
     if trace { eprintln("canonical: MIR globals begin") }
     src := program_with_global_initializers(initial)
+    if src.pkg == "" { src.pkg = program_primary_package(src) }
     entry_package := ""
     entry_index := 0
     for entry_index < len(src.items) {
@@ -781,6 +792,7 @@ func lower_source_program(source_file initial) mir_program_result {
         entry_index = entry_index + 1
     }
     if entry_package != "" { src.pkg = entry_package }
+    if src.pkg == "" { return mir_program_result { error: "missing package declaration" } }
     empty := mir_program { package_name: src.pkg, entry_symbol: src.pkg + ".main", functions: mir_program_function[](), calls: mir_program_call[]() }
     result := mir_program_result { program: empty, error: "" }
     if len(src.item_packages) != 0 && len(src.item_packages) != len(src.items) {
