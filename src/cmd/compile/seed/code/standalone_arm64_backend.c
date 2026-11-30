@@ -19,6 +19,7 @@
 #define ARM64_MAX_ARGS 16
 #define ARM64_MAX_GLOBALS 8192
 #define ARM64_TEXT_CAP 1024
+#define ARM64_CALL_SCRATCH_BYTES (ARM64_MAX_ARGS * 8)
 
 typedef struct arm64_ir_ins {
 	char op[32];
@@ -233,7 +234,7 @@ static bool arm64_ensure_slot(arm64_function *fn, const char *name, compile_erro
 		return false;
 	}
 	arm64_copy_text(fn->locals[fn->local_count].name, sizeof(fn->locals[fn->local_count].name), name);
-	fn->locals[fn->local_count].offset = (int)(fn->local_count * 8);
+	fn->locals[fn->local_count].offset = ARM64_CALL_SCRATCH_BYTES + (int)(fn->local_count * 8);
 	fn->local_count++;
 	return true;
 }
@@ -291,7 +292,7 @@ static bool arm64_analyze_module(arm64_module *module, compile_error *err) {
 				return false;
 			}
 			module->functions[current].end = i;
-			module->functions[current].frame_size = (int)(module->functions[current].local_count * 8);
+			module->functions[current].frame_size = ARM64_CALL_SCRATCH_BYTES + (int)(module->functions[current].local_count * 8);
 			if ((module->functions[current].frame_size % 16) != 0) module->functions[current].frame_size += 8;
 			if (module->functions[current].frame_size > 32760) {
 				error_set(err, ERR_SEMANTIC, 0, 0, "arm64 standalone frame too large in %s (limit 32760 bytes)", module->functions[current].name);
@@ -798,7 +799,7 @@ static bool arm64_emit_instruction(FILE *out, const arm64_module *module, const 
 		int expected = atoi(ins->operand2);
 		int first_arg = 0;
 		int stack_arg_count = 0;
-		int stack_bytes = 0;
+		int args_scratch_base = 0;
 		int i;
 		if (expected > *arg_count) {
 			error_set(err, ERR_SEMANTIC, 0, 0, "arm64 standalone CALL arg mismatch for %s: expected %d got %d", ins->operand1, expected, *arg_count);
@@ -820,9 +821,15 @@ static bool arm64_emit_instruction(FILE *out, const arm64_module *module, const 
 				error_set(err, ERR_SEMANTIC, 0, 0, "arm64 standalone __vec_set expects receiver path literal");
 				return false;
 			}
-			if (!arm64_emit_load_value(out, fn, receiver_path, "x0", err)) return false;
-			if (!arm64_emit_load_value(out, fn, args[first_arg + 1], "x1", err)) return false;
-			if (!arm64_emit_load_value(out, fn, args[first_arg + 2], "x2", err)) return false;
+			if (!arm64_emit_load_value(out, fn, receiver_path, "x9", err)) return false;
+			if (!arm64_emit_stack_store(out, "x9", args_scratch_base + 0, err)) return false;
+			if (!arm64_emit_load_value(out, fn, args[first_arg + 1], "x9", err)) return false;
+			if (!arm64_emit_stack_store(out, "x9", args_scratch_base + 8, err)) return false;
+			if (!arm64_emit_load_value(out, fn, args[first_arg + 2], "x9", err)) return false;
+			if (!arm64_emit_stack_store(out, "x9", args_scratch_base + 16, err)) return false;
+			if (!arm64_emit_stack_load(out, "x0", args_scratch_base + 0, err)) return false;
+			if (!arm64_emit_stack_load(out, "x1", args_scratch_base + 8, err)) return false;
+			if (!arm64_emit_stack_load(out, "x2", args_scratch_base + 16, err)) return false;
 			if (fprintf(out, "    bl s_index_set\n    mov x9, #1\n") < 0) goto write_error;
 			*arg_count = first_arg;
 			return arm64_emit_store_value(out, fn, ins->result, "x9", err);
@@ -832,26 +839,31 @@ static bool arm64_emit_instruction(FILE *out, const arm64_module *module, const 
 				error_set(err, ERR_SEMANTIC, 0, 0, "arm64 standalone __vec_push expects receiver path literal");
 				return false;
 			}
-			if (!arm64_emit_load_value(out, fn, receiver_path, "x0", err)) return false;
-			if (!arm64_emit_load_value(out, fn, args[first_arg + 1], "x1", err)) return false;
+			if (!arm64_emit_load_value(out, fn, receiver_path, "x9", err)) return false;
+			if (!arm64_emit_stack_store(out, "x9", args_scratch_base + 0, err)) return false;
+			if (!arm64_emit_load_value(out, fn, args[first_arg + 1], "x9", err)) return false;
+			if (!arm64_emit_stack_store(out, "x9", args_scratch_base + 8, err)) return false;
+			if (!arm64_emit_stack_load(out, "x0", args_scratch_base + 0, err)) return false;
+			if (!arm64_emit_stack_load(out, "x1", args_scratch_base + 8, err)) return false;
 			if (fprintf(out, "    bl s_array_append\n") < 0) goto write_error;
 			if (!arm64_emit_store_value(out, fn, receiver_path, "x0", err)) return false;
 			*arg_count = first_arg;
 			return arm64_emit_store_value(out, fn, ins->result, "x0", err);
 		}
+		if (expected > 8) { stack_arg_count = expected - 8; }
+		for (i = 0; i < expected; i++) {
+			if (!arm64_emit_load_value(out, fn, args[first_arg + i], "x9", err)) return false;
+			if (!arm64_emit_stack_store(out, "x9", args_scratch_base + (i * 8), err)) return false;
+		}
 		for (i = 0; i < expected && i < 8; i++) {
 			char reg[8];
 			snprintf(reg, sizeof(reg), "x%d", i);
-			if (!arm64_emit_load_value(out, fn, args[first_arg + i], reg, err)) return false;
+			if (!arm64_emit_stack_load(out, reg, args_scratch_base + (i * 8), err)) return false;
 		}
 		if (expected > 8) {
-			stack_arg_count = expected - 8;
-			stack_bytes = stack_arg_count * 8;
-			if ((stack_bytes % 16) != 0) stack_bytes += 8;
-			if (!arm64_emit_adjust_sp(out, true, stack_bytes, err)) return false;
 			for (i = 0; i < stack_arg_count; i++) {
-				if (!arm64_emit_load_value(out, fn, args[first_arg + 8 + i], "x9", err)) return false;
-				if (fprintf(out, "    str x9, [sp, #%d]\n", i * 8) < 0) goto write_error;
+				if (!arm64_emit_stack_load(out, "x9", args_scratch_base + ((8 + i) * 8), err)) return false;
+				if (!arm64_emit_stack_store(out, "x9", i * 8, err)) return false;
 			}
 		}
 		defined = arm64_defined_function_name(module, ins->operand1);
@@ -867,9 +879,6 @@ static bool arm64_emit_instruction(FILE *out, const arm64_module *module, const 
 				error_set(err, ERR_SEMANTIC, 0, 0, "failed writing arm64 standalone call");
 				return false;
 			}
-		}
-		if (stack_bytes > 0) {
-			if (!arm64_emit_adjust_sp(out, false, stack_bytes, err)) return false;
 		}
 		*arg_count = first_arg;
 		return arm64_emit_store_value(out, fn, ins->result, "x0", err);

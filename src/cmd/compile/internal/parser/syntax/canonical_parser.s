@@ -49,12 +49,14 @@ func canonical_char(string source, int index) string {
 }
 
 func canonical_slice(string source, int start, int end) string {
-    if start < 0 { start = 0 }
-    if end < start { return "" }
-    if end > len(source) { end = len(source) }
+    from := start
+    to := end
+    if from < 0 { from = 0 }
+    if to < from { return "" }
+    if to > len(source) { to = len(source) }
     out := ""
-    i := start
-    for i < end {
+    i := from
+    for i < to {
         out = out + canonical_char(source, i)
         i = i + 1
     }
