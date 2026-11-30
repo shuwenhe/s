@@ -17,6 +17,36 @@ struct compiler_program_identity {
     string entry_symbol
 }
 
+func compiler_count_package_declarations(string source) int {
+    count := 0
+    line_start := 0
+    i := 0
+    while i <= len(source) {
+        if i == len(source) || __host_char_at(source, i) == "\n" {
+            line := ""
+            if i > line_start { line = __host_slice(source, line_start, i) }
+            if compiler_starts_with_trimmed(line, "package ") { count = count + 1 }
+            line_start = i + 1
+        }
+        i = i + 1
+    }
+    return count
+}
+
+func compiler_count_ast_functions(source_file file) int {
+    count := 0
+    i := 0
+    for i < len(file.items) {
+        switch file.items[i] {
+            item.function(_): count = count + 1,
+            item.method(_): count = count + 1,
+            _: (),
+        }
+        i = i + 1
+    }
+    return count
+}
+
 func compiler_main(string[] args) int {
     // Every output mode must reject input aliases before opening an output.
     // Unit compilation puts the output first and may read several sources.
@@ -301,28 +331,40 @@ func compiler_last_index(string text, string needle) int {
     return -1
 }
 
+func compiler_identity_package_from_symbol(string symbol) string {
+    split := compiler_last_index(symbol, ".")
+    if split > 0 { return __host_slice(symbol, 0, split) }
+    if split == 0 { return "__root" }
+    return ""
+}
+
+func compiler_identity_name_from_symbol(string symbol) string {
+    split := compiler_last_index(symbol, ".")
+    if split >= 0 && split + 1 < len(symbol) { return __host_slice(symbol, split + 1, len(symbol)) }
+    return symbol
+}
+
 func compiler_recover_program_identity(mir_program program) compiler_program_identity {
     package_name := program.package_name
     entry_symbol := program.entry_symbol
     i := 0
     for i < len(program.functions) {
         symbol := program.functions[i].symbol
-        split := compiler_last_index(symbol, ".")
-        if split > 0 {
-            candidate_pkg := __host_slice(symbol, 0, split)
-            candidate_name := __host_slice(symbol, split + 1, len(symbol))
-            if package_name == "" { package_name = candidate_pkg }
-            if candidate_name == "main" && entry_symbol == "" {
-                entry_symbol = symbol
-                if package_name == "" { package_name = candidate_pkg }
-                break
-            }
+        candidate_pkg := compiler_identity_package_from_symbol(symbol)
+        candidate_name := compiler_identity_name_from_symbol(symbol)
+        if package_name == "" && candidate_pkg != "" { package_name = candidate_pkg }
+        if candidate_name == "main" && entry_symbol == "" {
+            entry_symbol = symbol
+            if package_name == "" && candidate_pkg != "" { package_name = candidate_pkg }
+            break
         }
         i = i + 1
     }
+    if package_name == "" { package_name = compiler_identity_package_from_symbol(entry_symbol) }
     if entry_symbol == "" && package_name != "" {
         entry_symbol = package_name + ".main"
     }
+    if package_name == "" && entry_symbol != "" { package_name = "__root" }
     return compiler_program_identity { package_name: package_name, entry_symbol: entry_symbol }
 }
 
@@ -330,6 +372,7 @@ func compile_unit_source_to_mir(string source, int file_count) mir_program_resul
     empty := mir_program { package_name: "", entry_symbol: "", functions: mir_program_function[](), calls: mir_program_call[](), enums: mir_program_enum[](), records: mir_program_record[](), globals: mir_program_global[]() }
     trace := runtime_env_get("S_CANONICAL_TRACE", "") == "1"
     progress := runtime_env_get("S_BOOTSTRAP_PROGRESS", "") == "1"
+    eprintln("IDTRACE boundary=B source_join files=" + amd64_integer(file_count) + " bytes=" + amd64_integer(len(source)) + " package_decls=" + amd64_integer(compiler_count_package_declarations(source)))
     if trace { eprintln("canonical: compile-unit MIR pipeline start") }
     if progress { eprintln("PARSING  0 / " + amd64_integer(file_count) + " files  current=combined source") }
     if trace { eprintln("canonical: parser begin") }
@@ -337,8 +380,10 @@ func compile_unit_source_to_mir(string source, int file_count) mir_program_resul
     parsed, parse_error := compile.internal.syntax.parse_source(source)
     if trace { eprintln("canonical: parser call return") }
     if parse_error.message != "" {
+        eprintln("IDTRACE boundary=C parse error_line=" + amd64_integer(parse_error.line) + " error_col=" + amd64_integer(parse_error.column) + " message=" + parse_error.message)
         return mir_program_result { program: empty, error: "canonical parser:" + amd64_integer(parse_error.line) + ": " + parse_error.message }
     }
+    eprintln("IDTRACE boundary=C parse_ok input_bytes=" + amd64_integer(len(source)) + " ast_items=" + amd64_integer(len(parsed.items)) + " ast_functions=" + amd64_integer(compiler_count_ast_functions(parsed)) + " package_decls=" + amd64_integer(compiler_count_package_declarations(source)) + " pkg=" + parsed.pkg)
     if trace { eprintln("canonical: parser pkg=" + parsed.pkg) }
     if parsed.pkg == "" { return mir_program_result { program: empty, error: "canonical parser: missing package declaration" } }
     if progress { eprintln("PARSING  " + amd64_integer(file_count) + " / " + amd64_integer(file_count) + " files  current=done") }
@@ -361,8 +406,10 @@ func compile_unit_source_to_mir(string source, int file_count) mir_program_resul
     flattened := compile.internal.mono.flatten_canonical_methods(elaborated.file)
     if flattened.error != "" { return mir_program_result { program: empty, error: "canonical method lowering: " + flattened.error } }
     if trace { eprintln("canonical: MIR lowering begin") }
+    eprintln("IDTRACE boundary=D pre_lower ast_items=" + amd64_integer(len(flattened.file.items)) + " ast_functions=" + amd64_integer(compiler_count_ast_functions(flattened.file)) + " pkg=" + flattened.file.pkg)
     lowered := compile.internal.ir.lower.lower_source_program(flattened.file)
     if lowered.error != "" { return mir_program_result { program: empty, error: lowered.error } }
+    eprintln("IDTRACE boundary=D post_lower mir_functions=" + amd64_integer(len(lowered.program.functions)) + " mir_globals=" + amd64_integer(len(lowered.program.globals)) + " pkg_len=" + amd64_integer(len(lowered.program.package_name)) + " pkg=" + lowered.program.package_name + " entry_len=" + amd64_integer(len(lowered.program.entry_symbol)) + " entry=" + lowered.program.entry_symbol + " pkg_ptr=N/A entry_ptr=N/A")
     if trace { eprintln("canonical: compile-unit MIR pipeline complete") }
     if progress { eprintln("CHECK complete") }
     if trace { eprintln("canonical: MIR complete") }
@@ -398,6 +445,7 @@ func handle_compile_unit(string[] args) int {
     }
     sources := string[]()
     progress := runtime_env_get("S_BOOTSTRAP_PROGRESS", "") == "1"
+    total_bytes := 0
     i := 3
     for i < len(args) {
         if args[i] == output || __host_same_file(args[i], output) {
@@ -411,20 +459,30 @@ func handle_compile_unit(string[] args) int {
             return 1
         }
         sources.push(part)
+        total_bytes = total_bytes + len(part)
         i = i + 1
     }
     if len(sources) == 0 {
         eprintln("compiler: empty compile unit")
         return 1
     }
+    if progress {
+        eprintln("IDTRACE boundary=A source_load files=" + amd64_integer(len(sources)) + " bytes=" + amd64_integer(total_bytes) + " first=" + args[3] + " last=" + args[len(args) - 1])
+    }
     if progress { eprintln("  CHECK " + output) }
     source := canonical_join_sources(sources)
     mirrored := compile_unit_source_to_mir(source, len(sources))
     if mirrored.error != "" { eprintln(mirrored.error); return 1 }
+    if progress {
+        eprintln("IDTRACE boundary=E pre_codegen mir_functions=" + amd64_integer(len(mirrored.program.functions)) + " mir_globals=" + amd64_integer(len(mirrored.program.globals)) + " pkg_len=" + amd64_integer(len(mirrored.program.package_name)) + " pkg=" + mirrored.program.package_name + " entry_len=" + amd64_integer(len(mirrored.program.entry_symbol)) + " entry=" + mirrored.program.entry_symbol + " pkg_ptr=N/A entry_ptr=N/A")
+    }
     if mirrored.program.package_name == "" || mirrored.program.entry_symbol == "" {
         recovered := compiler_recover_program_identity(mirrored.program)
         mirrored.program.package_name = recovered.package_name
         mirrored.program.entry_symbol = recovered.entry_symbol
+        if progress {
+            eprintln("IDTRACE boundary=E recovered pkg_len=" + amd64_integer(len(mirrored.program.package_name)) + " pkg=" + mirrored.program.package_name + " entry_len=" + amd64_integer(len(mirrored.program.entry_symbol)) + " entry=" + mirrored.program.entry_symbol)
+        }
     }
     if mirrored.program.package_name == "" || mirrored.program.entry_symbol == "" {
         eprintln("compiler: missing program identity after MIR lowering")

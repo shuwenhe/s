@@ -774,8 +774,14 @@ func program_lower_function_with_environment(string package_name, function_decl 
 func lower_source_program(source_file initial) mir_program_result {
     progress := runtime_env_get("S_BOOTSTRAP_PROGRESS", "") == "1"
     trace := runtime_env_get("S_CANONICAL_TRACE", "") == "1"
+    if progress {
+        eprintln("IDTRACE boundary=D.lower enter initial_items=" + amd64_integer(len(initial.items)) + " initial_item_packages=" + amd64_integer(len(initial.item_packages)) + " initial_pkg_len=" + amd64_integer(len(initial.pkg)) + " initial_pkg=" + initial.pkg)
+    }
     if trace { eprintln("canonical: MIR globals begin") }
     src := program_with_global_initializers(initial)
+    if progress {
+        eprintln("IDTRACE boundary=D.lower after_globals items=" + amd64_integer(len(src.items)) + " item_packages=" + amd64_integer(len(src.item_packages)) + " pkg_len=" + amd64_integer(len(src.pkg)) + " pkg=" + src.pkg)
+    }
     if src.pkg == "" { src.pkg = program_primary_package(src) }
     entry_package := ""
     entry_index := 0
@@ -888,7 +894,11 @@ func lower_source_program(source_file initial) mir_program_result {
         builtin_index = builtin_index + 1
     }
     if trace { eprintln("canonical: MIR verification begin") }
-    return lower_mir_program_with_globals(src.pkg, src.pkg + ".main", functions, enums, records, environment.globals)
+    lowered := lower_mir_program_with_globals(src.pkg, src.pkg + ".main", functions, enums, records, environment.globals)
+    if progress {
+        eprintln("IDTRACE boundary=D.lower exit mir_functions=" + amd64_integer(len(lowered.program.functions)) + " mir_globals=" + amd64_integer(len(lowered.program.globals)) + " pkg_len=" + amd64_integer(len(lowered.program.package_name)) + " pkg=" + lowered.program.package_name + " entry_len=" + amd64_integer(len(lowered.program.entry_symbol)) + " entry=" + lowered.program.entry_symbol + " error=" + lowered.error)
+    }
+    return lowered
 }
 
 func program_signature(string package_name, function_decl declaration) mir_program_function {
