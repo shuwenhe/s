@@ -333,6 +333,7 @@ static bool arm64_slot_offset(const arm64_function *fn, const char *name, int *o
 static bool arm64_emit_load_value(FILE *out, const arm64_function *fn, const char *operand, const char *reg, compile_error *err);
 static bool arm64_emit_load_literal(FILE *out, const char *literal, const char *reg, compile_error *err);
 static bool arm64_decode_string_literal(const char *literal, unsigned char **bytes_out, size_t *len_out, compile_error *err);
+static bool arm64_emit_stack_load(FILE *out, const char *reg, int offset, compile_error *err);
 static bool arm64_emit_stack_store(FILE *out, const char *reg, int offset, compile_error *err);
 static bool arm64_emit_global_load(FILE *out, int index, const char *reg, compile_error *err);
 static bool arm64_emit_global_store(FILE *out, int index, const char *reg, compile_error *err);
@@ -382,13 +383,11 @@ static bool arm64_emit_projection(FILE *out, const arm64_function *fn, const cha
 		memcpy(subpath_literal + 1, subpath, n);
 		subpath_literal[n + 1] = '"';
 		subpath_literal[n + 2] = '\0';
-		if (fprintf(out, "    mov x15, %s\n", store_reg) < 0) {
-			error_set(err, ERR_SEMANTIC, 0, 0, "failed writing arm64 standalone projection value save");
-			return false;
-		}
+		if (!arm64_emit_stack_store(out, store_reg, 0, err)) return false;
 		if (!arm64_emit_load_value(out, fn, root, "x0", err)) return false;
 		if (!arm64_emit_load_literal(out, subpath_literal, "x1", err)) return false;
-		if (fprintf(out, "    mov x2, x15\n    bl s_record_set_path\n") < 0) {
+		if (!arm64_emit_stack_load(out, "x2", 0, err)) return false;
+		if (fprintf(out, "    bl s_record_set_path\n") < 0) {
 			error_set(err, ERR_SEMANTIC, 0, 0, "failed writing arm64 standalone projection set-path");
 			return false;
 		}
@@ -892,9 +891,15 @@ static bool arm64_emit_instruction(FILE *out, const arm64_module *module, const 
 		return arm64_emit_store_value(out, fn, ins->result, "x0", err);
 	}
 	if (strcmp(ins->op, "INDEX_SET") == 0) {
-		if (!arm64_emit_load_value(out, fn, ins->result, "x0", err)) return false;
-		if (!arm64_emit_load_value(out, fn, ins->operand1, "x1", err)) return false;
-		if (!arm64_emit_load_value(out, fn, ins->operand2, "x2", err)) return false;
+		if (!arm64_emit_load_value(out, fn, ins->result, "x9", err)) return false;
+		if (!arm64_emit_stack_store(out, "x9", 0, err)) return false;
+		if (!arm64_emit_load_value(out, fn, ins->operand1, "x9", err)) return false;
+		if (!arm64_emit_stack_store(out, "x9", 8, err)) return false;
+		if (!arm64_emit_load_value(out, fn, ins->operand2, "x9", err)) return false;
+		if (!arm64_emit_stack_store(out, "x9", 16, err)) return false;
+		if (!arm64_emit_stack_load(out, "x0", 0, err)) return false;
+		if (!arm64_emit_stack_load(out, "x1", 8, err)) return false;
+		if (!arm64_emit_stack_load(out, "x2", 16, err)) return false;
 		if (fprintf(out, "    bl s_index_set\n") < 0) goto write_error;
 		return true;
 	}
@@ -911,7 +916,11 @@ static bool arm64_emit_instruction(FILE *out, const arm64_module *module, const 
 		return arm64_emit_store_value(out, fn, ins->result, "x9", err);
 	}
 	if (!arm64_emit_load_value(out, fn, ins->operand1, "x9", err)) return false;
+	if (!arm64_emit_stack_store(out, "x9", 0, err)) return false;
 	if (!arm64_emit_load_value(out, fn, ins->operand2, "x10", err)) return false;
+	if (!arm64_emit_stack_store(out, "x10", 8, err)) return false;
+	if (!arm64_emit_stack_load(out, "x9", 0, err)) return false;
+	if (!arm64_emit_stack_load(out, "x10", 8, err)) return false;
 	if (strcmp(ins->op, "ADD") == 0) {
 		if (fprintf(out, "    mov x0, x9\n    mov x1, x10\n    bl s_value_add\n    mov x9, x0\n") < 0) goto write_error;
 	} else if (strcmp(ins->op, "SUB") == 0) {

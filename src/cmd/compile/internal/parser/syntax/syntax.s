@@ -60,6 +60,7 @@ func parse_source_error_diagnostic(string source) string {
 
 func parse_source_status(string source) int {
     parsed, error := parse_source(source)
+    _ = parsed
     if error.message != "" { return 1 }
     return 0
 }

@@ -54,13 +54,7 @@ func canonical_slice(string source, int start, int end) string {
     if from < 0 { from = 0 }
     if to < from { return "" }
     if to > len(source) { to = len(source) }
-    out := ""
-    i := from
-    for i < to {
-        out = out + canonical_char(source, i)
-        i = i + 1
-    }
-    return out
+    return std.prelude.prelude_slice(source, from, to)
 }
 
 func canonical_ident_start(string ch) bool {
@@ -791,7 +785,7 @@ func canonical_var_binding(canonical_parser initial) bool {
 
 func canonical_typed_binding(canonical_parser initial) bool {
     if !canonical_ident(initial.token) && initial.token != "(" && initial.token != "[" && initial.token != "&" { return false }
-    state := canonical_parse_type(initial)
+    state := canonical_parse_type(canonical_cursor(initial))
     if state.error != "" || !canonical_ident(state.token) { return false }
     state = canonical_advance(state)
     return state.token == "="
@@ -1155,6 +1149,7 @@ func canonical_parse(string source) (source_file, syntax_error) {
             + " out_items="
             + std.prelude.to_string(len(output.items))
         )
+        if state.error != "" { eprintln("IDTRACE boundary=C.inner end error_msg=" + state.error + " token=" + state.token + " pos=" + std.prelude.to_string(state.position)) }
     }
     if state.error != "" { return compile.internal.ast.source_file {}, syntax_error { message: state.error, line: state.token_line, column: 1 } }
     if output.pkg == "" { return compile.internal.ast.source_file {}, syntax_error { message: "expected package declaration", line: 1, column: 1 } }

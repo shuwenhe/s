@@ -451,13 +451,28 @@ func compile_unit_source_to_mir(string source, int file_count) mir_program_resul
 // Keep one newline per file, in argument order. Balanced concatenation bounds
 // retained source text to O(bytes * files) while staying bootstrap-stable.
 func canonical_join_sources(string[] sources) string {
-    joined := ""
+    parts := string[]()
     i := 0
-    for i < len(sources) {
-        joined = joined + sources[i] + "\n"
+    while i < len(sources) {
+        parts.push(sources[i] + "\n")
         i = i + 1
     }
-    return joined
+    while len(parts) > 1 {
+        next := string[]()
+        i = 0
+        while i < len(parts) {
+            if i + 1 < len(parts) {
+                next.push(parts[i] + parts[i + 1])
+                i = i + 2
+            } else {
+                next.push(parts[i])
+                i = i + 1
+            }
+        }
+        parts = next
+    }
+    if len(parts) == 0 { return "" }
+    return parts[0]
 }
 
 func handle_compile_unit(string[] args) int {
