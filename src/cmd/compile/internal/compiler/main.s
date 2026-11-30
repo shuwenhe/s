@@ -347,9 +347,11 @@ func compiler_identity_name_from_symbol(string symbol) string {
 func compiler_recover_program_identity(mir_program program) compiler_program_identity {
     package_name := program.package_name
     entry_symbol := program.entry_symbol
+    first_symbol := ""
     i := 0
     for i < len(program.functions) {
         symbol := program.functions[i].symbol
+        if first_symbol == "" && symbol != "" { first_symbol = symbol }
         candidate_pkg := compiler_identity_package_from_symbol(symbol)
         candidate_name := compiler_identity_name_from_symbol(symbol)
         if package_name == "" && candidate_pkg != "" { package_name = candidate_pkg }
@@ -360,12 +362,25 @@ func compiler_recover_program_identity(mir_program program) compiler_program_ide
         }
         i = i + 1
     }
+    if entry_symbol == "" { entry_symbol = first_symbol }
     if package_name == "" { package_name = compiler_identity_package_from_symbol(entry_symbol) }
     if entry_symbol == "" && package_name != "" {
         entry_symbol = package_name + ".main"
     }
     if package_name == "" && entry_symbol != "" { package_name = "__root" }
     return compiler_program_identity { package_name: package_name, entry_symbol: entry_symbol }
+}
+
+func compiler_with_program_identity(mir_program program, string package_name, string entry_symbol) mir_program {
+    return mir_program {
+        package_name: package_name,
+        entry_symbol: entry_symbol,
+        functions: program.functions,
+        calls: program.calls,
+        enums: program.enums,
+        records: program.records,
+        globals: program.globals,
+    }
 }
 
 func compile_unit_source_to_mir(string source, int file_count) mir_program_result {
@@ -476,21 +491,21 @@ func handle_compile_unit(string[] args) int {
     if progress {
         eprintln("IDTRACE boundary=E pre_codegen mir_functions=" + amd64_integer(len(mirrored.program.functions)) + " mir_globals=" + amd64_integer(len(mirrored.program.globals)) + " pkg_len=" + amd64_integer(len(mirrored.program.package_name)) + " pkg=" + mirrored.program.package_name + " entry_len=" + amd64_integer(len(mirrored.program.entry_symbol)) + " entry=" + mirrored.program.entry_symbol + " pkg_ptr=N/A entry_ptr=N/A")
     }
-    if mirrored.program.package_name == "" || mirrored.program.entry_symbol == "" {
-        recovered := compiler_recover_program_identity(mirrored.program)
-        mirrored.program.package_name = recovered.package_name
-        mirrored.program.entry_symbol = recovered.entry_symbol
+    program := mirrored.program
+    if program.package_name == "" || program.entry_symbol == "" {
+        recovered := compiler_recover_program_identity(program)
+        program = compiler_with_program_identity(program, recovered.package_name, recovered.entry_symbol)
         if progress {
-            eprintln("IDTRACE boundary=E recovered pkg_len=" + amd64_integer(len(mirrored.program.package_name)) + " pkg=" + mirrored.program.package_name + " entry_len=" + amd64_integer(len(mirrored.program.entry_symbol)) + " entry=" + mirrored.program.entry_symbol)
+            eprintln("IDTRACE boundary=E recovered pkg_len=" + amd64_integer(len(program.package_name)) + " pkg=" + program.package_name + " entry_len=" + amd64_integer(len(program.entry_symbol)) + " entry=" + program.entry_symbol)
         }
     }
-    if mirrored.program.package_name == "" || mirrored.program.entry_symbol == "" {
+    if program.package_name == "" || program.entry_symbol == "" {
         eprintln("compiler: missing program identity after MIR lowering")
         return 1
     }
     if runtime_env_get("S_CANONICAL_TRACE", "") == "1" { eprintln("canonical: native assembly begin") }
     if progress { eprintln("  CODEGEN " + output) }
-    emitted := native_program_assembly(mirrored.program, true)
+    emitted := native_program_assembly(program, true)
     if emitted.error != "" { eprintln(emitted.error); return 1 }
     // This: is target assembly, not seed IR or the legacy C backend's output.
     artifact_header := native_artifact_header_for_target()
