@@ -634,6 +634,7 @@ func canonical_negate_expression(expr value) expr {
 
 func canonical_expression(canonical_parser initial, int minimum) canonical_parser {
     state := initial
+    trace := runtime_env_get("S_IDENTITY_TRACE", "") == "1"
     if state.error != "" { return state }
     value := expr.name(compile.internal.ast.name_expr { name: "()", inferred_type: option.some("()") })
     token := state.token
@@ -693,6 +694,9 @@ func canonical_expression(canonical_parser initial, int minimum) canonical_parse
         state = canonical_advance(state)
     } else if canonical_ident(token) {
         value = expr.name(compile.internal.ast.name_expr { name: token, inferred_type: option.none })
+        if trace && (token == "x" || token == "_for_idx_31") {
+            eprintln("IDTRACE boundary=C.expr ident token=" + token + " pos=" + std.prelude.to_string(state.position))
+        }
         state = canonical_advance(state)
     } else {
         return canonical_fail(state, "expected expression, found '" + token + "'")
@@ -772,6 +776,9 @@ func canonical_expression(canonical_parser initial, int minimum) canonical_parse
         }
     }
     state.expression = value
+    if trace && (token == "x" || token == "_for_idx_31") {
+        eprintln("IDTRACE boundary=C.expr return token=" + state.token + " expr=" + compile.internal.ast.dump_expr(value))
+    }
     return state
 }
 
@@ -811,6 +818,7 @@ func canonical_statement_expression(canonical_parser initial) canonical_parser {
 
 func canonical_block(canonical_parser initial) canonical_parser {
     state := canonical_expect(initial, "{")
+    trace := runtime_env_get("S_IDENTITY_TRACE", "") == "1"
     statements := compile.internal.ast.stmt[]()
     final := option[expr].none
     for state.error == "" && state.token != "}" && state.token != "" {
@@ -848,7 +856,16 @@ func canonical_block(canonical_parser initial) canonical_parser {
             // operators in bindings, returns or parenthesized expressions.
             state = canonical_statement_expression(state)
             left := state.expression
+            if trace {
+                eprintln(
+                    "IDTRACE boundary=C.block stmt token="
+                    + state.token
+                    + " left="
+                    + compile.internal.ast.dump_expr(left)
+                )
+            }
             if canonical_assignment_operator(state.token) || state.token == "++" || state.token == "--" {
+                if trace { eprintln("IDTRACE boundary=C.block stmt assignment_path=1") }
                 state = canonical_assignment(state, left, true)
                 statements.push(state.statement)
             } else if state.token == "}" {
