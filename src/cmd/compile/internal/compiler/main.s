@@ -387,16 +387,24 @@ func compile_unit_source_to_mir(string source, int file_count) mir_program_resul
     empty := mir_program { package_name: "", entry_symbol: "", functions: mir_program_function[](), calls: mir_program_call[](), enums: mir_program_enum[](), records: mir_program_record[](), globals: mir_program_global[]() }
     trace := runtime_env_get("S_CANONICAL_TRACE", "") == "1"
     progress := runtime_env_get("S_BOOTSTRAP_PROGRESS", "") == "1"
+    identity_trace := runtime_env_get("S_IDENTITY_TRACE", "") == "1"
     eprintln("IDTRACE boundary=B source_join files=" + amd64_integer(file_count) + " bytes=" + amd64_integer(len(source)) + " package_decls=" + amd64_integer(compiler_count_package_declarations(source)))
     if trace { eprintln("canonical: compile-unit MIR pipeline start") }
     if progress { eprintln("PARSING  0 / " + amd64_integer(file_count) + " files  current=combined source") }
     if trace { eprintln("canonical: parser begin") }
     if trace { eprintln("canonical: parser call enter") }
-    parsed, parse_error := compile.internal.syntax.parse_source(source)
+    parsed := compile.internal.syntax.parse_source_file(source)
+    parse_error_message := compile.internal.syntax.parse_source_error_diagnostic(source)
     if trace { eprintln("canonical: parser call return") }
-    if parse_error.message != "" {
-        eprintln("IDTRACE boundary=C parse error_line=" + amd64_integer(parse_error.line) + " error_col=" + amd64_integer(parse_error.column) + " message=" + parse_error.message)
-        return mir_program_result { program: empty, error: "canonical parser:" + amd64_integer(parse_error.line) + ": " + parse_error.message }
+    if identity_trace {
+        eprintln("IDTRACE boundary=C.parse parse_error_len=" + amd64_integer(len(parse_error_message)))
+        eprintln("IDTRACE boundary=C.parse parsed_pkg_len=" + amd64_integer(len(parsed.pkg)))
+        eprintln("IDTRACE boundary=C.parse parsed_items=" + amd64_integer(len(parsed.items)))
+        if parse_error_message == "" { eprintln("IDTRACE boundary=C.parse parse_error_is_empty=true") }
+        else { eprintln("IDTRACE boundary=C.parse parse_error_is_empty=false") }
+    }
+    if parse_error_message != "" {
+        return mir_program_result { program: empty, error: "canonical parser: " + parse_error_message }
     }
     eprintln("IDTRACE boundary=C parse_ok input_bytes=" + amd64_integer(len(source)) + " ast_items=" + amd64_integer(len(parsed.items)) + " ast_functions=" + amd64_integer(compiler_count_ast_functions(parsed)) + " package_decls=" + amd64_integer(compiler_count_package_declarations(source)) + " pkg=" + parsed.pkg)
     if trace { eprintln("canonical: parser pkg=" + parsed.pkg) }
@@ -404,6 +412,9 @@ func compile_unit_source_to_mir(string source, int file_count) mir_program_resul
     if progress { eprintln("PARSING  " + amd64_integer(file_count) + " / " + amd64_integer(file_count) + " files  current=done") }
     if trace { eprintln("canonical: parser complete") }
     checked := compile.internal.semantic.check_source_file_for_compile(parsed, source)
+    if identity_trace {
+        eprintln("IDTRACE boundary=D.semantic errors=" + amd64_integer(len(checked.errors)))
+    }
     if len(checked.errors) != 0 {
         diagnostic := checked.errors[0]
         return mir_program_result {
@@ -423,6 +434,12 @@ func compile_unit_source_to_mir(string source, int file_count) mir_program_resul
     if trace { eprintln("canonical: MIR lowering begin") }
     eprintln("IDTRACE boundary=D pre_lower ast_items=" + amd64_integer(len(flattened.file.items)) + " ast_functions=" + amd64_integer(compiler_count_ast_functions(flattened.file)) + " pkg=" + flattened.file.pkg)
     lowered := compile.internal.ir.lower.lower_source_program(flattened.file)
+    if identity_trace {
+        eprintln("IDTRACE boundary=E.lower lowered_error_len=" + amd64_integer(len(lowered.error)))
+        eprintln("IDTRACE boundary=E.lower lowered_pkg_len=" + amd64_integer(len(lowered.program.package_name)))
+        eprintln("IDTRACE boundary=E.lower lowered_entry_len=" + amd64_integer(len(lowered.program.entry_symbol)))
+        eprintln("IDTRACE boundary=E.lower lowered_functions=" + amd64_integer(len(lowered.program.functions)))
+    }
     if lowered.error != "" { return mir_program_result { program: empty, error: lowered.error } }
     eprintln("IDTRACE boundary=D post_lower mir_functions=" + amd64_integer(len(lowered.program.functions)) + " mir_globals=" + amd64_integer(len(lowered.program.globals)) + " pkg_len=" + amd64_integer(len(lowered.program.package_name)) + " pkg=" + lowered.program.package_name + " entry_len=" + amd64_integer(len(lowered.program.entry_symbol)) + " entry=" + lowered.program.entry_symbol + " pkg_ptr=N/A entry_ptr=N/A")
     if trace { eprintln("canonical: compile-unit MIR pipeline complete") }
@@ -460,6 +477,7 @@ func handle_compile_unit(string[] args) int {
     }
     sources := string[]()
     progress := runtime_env_get("S_BOOTSTRAP_PROGRESS", "") == "1"
+    identity_trace := runtime_env_get("S_IDENTITY_TRACE", "") == "1"
     total_bytes := 0
     i := 3
     for i < len(args) {
@@ -486,15 +504,76 @@ func handle_compile_unit(string[] args) int {
     }
     if progress { eprintln("  CHECK " + output) }
     source := canonical_join_sources(sources)
-    mirrored := compile_unit_source_to_mir(source, len(sources))
-    if mirrored.error != "" { eprintln(mirrored.error); return 1 }
-    if progress {
-        eprintln("IDTRACE boundary=E pre_codegen mir_functions=" + amd64_integer(len(mirrored.program.functions)) + " mir_globals=" + amd64_integer(len(mirrored.program.globals)) + " pkg_len=" + amd64_integer(len(mirrored.program.package_name)) + " pkg=" + mirrored.program.package_name + " entry_len=" + amd64_integer(len(mirrored.program.entry_symbol)) + " entry=" + mirrored.program.entry_symbol + " pkg_ptr=N/A entry_ptr=N/A")
+    dump_path := runtime_env_get("S_IDENTITY_DUMP_SOURCE", "")
+    if dump_path != "" {
+        _ = __host_write_text_file(dump_path, source)
     }
-    program := mirrored.program
+    empty := mir_program { package_name: "", entry_symbol: "", functions: mir_program_function[](), calls: mir_program_call[](), enums: mir_program_enum[](), records: mir_program_record[](), globals: mir_program_global[]() }
+    trace := runtime_env_get("S_CANONICAL_TRACE", "") == "1"
+    eprintln("IDTRACE boundary=B source_join files=" + amd64_integer(len(sources)) + " bytes=" + amd64_integer(len(source)) + " package_decls=" + amd64_integer(compiler_count_package_declarations(source)))
+    if trace { eprintln("canonical: compile-unit MIR pipeline start") }
+    if progress { eprintln("PARSING  0 / " + amd64_integer(len(sources)) + " files  current=combined source") }
+    parsed := compile.internal.syntax.parse_source_file(source)
+    parse_error_message := compile.internal.syntax.parse_source_error_diagnostic(source)
+    if identity_trace {
+        if len(source) > 0 { eprintln("IDTRACE boundary=C.parse source_ch0=" + __host_char_at(source, 0)) }
+        parse_status := compile.internal.syntax.parse_source_status(source)
+        parse_diag := compile.internal.syntax.parse_source_error_diagnostic(source)
+        parse_input_len := compile.internal.syntax.parse_source_input_len(source)
+        eprintln("IDTRACE boundary=C.parse status=" + amd64_integer(parse_status))
+        eprintln("IDTRACE boundary=C.parse input_len=" + amd64_integer(parse_input_len))
+        eprintln("IDTRACE boundary=C.parse diag_len=" + amd64_integer(len(parse_diag)))
+        eprintln("IDTRACE boundary=C.parse parse_error_len=" + amd64_integer(len(parse_error_message)))
+        eprintln("IDTRACE boundary=C.parse parsed_pkg_len=" + amd64_integer(len(parsed.pkg)))
+        eprintln("IDTRACE boundary=C.parse parsed_items=" + amd64_integer(len(parsed.items)))
+    }
+    if parse_error_message != "" {
+        eprintln("canonical parser: " + parse_error_message)
+        return 1
+    }
+    if parsed.pkg == "" { eprintln("canonical parser: missing package declaration"); return 1 }
+    if progress { eprintln("PARSING  " + amd64_integer(len(sources)) + " / " + amd64_integer(len(sources)) + " files  current=done") }
+    checked := compile.internal.semantic.check_source_file_for_compile(parsed, source)
+    if identity_trace { eprintln("IDTRACE boundary=D.semantic errors=" + amd64_integer(len(checked.errors))) }
+    if len(checked.errors) != 0 {
+        diagnostic := checked.errors[0]
+        eprintln("canonical semantic:" + amd64_integer(diagnostic.line) + ":" + amd64_integer(diagnostic.column) + ": " + diagnostic.code + ": " + diagnostic.message)
+        return 1
+    }
+    annotated := compile.internal.mono.annotate_canonical_calls(parsed, checked, source)
+    if annotated.error != "" { eprintln("canonical annotation: " + annotated.error); return 1 }
+    specialized := compile.internal.mono.monomorphize_file(annotated.file, checked)
+    if specialized.error != "" { eprintln("canonical monomorphization: " + specialized.error); return 1 }
+    if specialized.invariant_errors != 0 { eprintln("canonical monomorphization: unresolved generic function or call"); return 1 }
+    elaborated := compile.internal.mono.elaborate_generic_types(specialized.file)
+    if elaborated.error != "" { eprintln("canonical type elaboration: " + elaborated.error); return 1 }
+    flattened := compile.internal.mono.flatten_canonical_methods(elaborated.file)
+    if flattened.error != "" { eprintln("canonical method lowering: " + flattened.error); return 1 }
+    lowered := compile.internal.ir.lower.lower_source_program(flattened.file)
+    if identity_trace {
+        eprintln("IDTRACE boundary=E.lower lowered_error_len=" + amd64_integer(len(lowered.error)))
+        eprintln("IDTRACE boundary=E.lower lowered_pkg_len=" + amd64_integer(len(lowered.program.package_name)))
+        eprintln("IDTRACE boundary=E.lower lowered_entry_len=" + amd64_integer(len(lowered.program.entry_symbol)))
+        eprintln("IDTRACE boundary=E.lower lowered_functions=" + amd64_integer(len(lowered.program.functions)))
+    }
+    if lowered.error != "" { eprintln(lowered.error); return 1 }
+    program := lowered.program
+    if identity_trace {
+        eprintln("IDTRACE boundary=F.result mirrored_error_len=0")
+        eprintln("IDTRACE boundary=F.result mirrored_pkg_len=" + amd64_integer(len(program.package_name)))
+        eprintln("IDTRACE boundary=F.result mirrored_entry_len=" + amd64_integer(len(program.entry_symbol)))
+        eprintln("IDTRACE boundary=F.result mirrored_functions=" + amd64_integer(len(program.functions)))
+    }
+    if progress {
+        eprintln("IDTRACE boundary=E pre_codegen mir_functions=" + amd64_integer(len(program.functions)) + " mir_globals=" + amd64_integer(len(program.globals)) + " pkg_len=" + amd64_integer(len(program.package_name)) + " pkg=" + program.package_name + " entry_len=" + amd64_integer(len(program.entry_symbol)) + " entry=" + program.entry_symbol + " pkg_ptr=N/A entry_ptr=N/A")
+    }
     if program.package_name == "" || program.entry_symbol == "" {
         recovered := compiler_recover_program_identity(program)
         program = compiler_with_program_identity(program, recovered.package_name, recovered.entry_symbol)
+        if identity_trace {
+            eprintln("IDTRACE boundary=F.recover recovered_pkg_len=" + amd64_integer(len(program.package_name)))
+            eprintln("IDTRACE boundary=F.recover recovered_entry_len=" + amd64_integer(len(program.entry_symbol)))
+        }
         if progress {
             eprintln("IDTRACE boundary=E recovered pkg_len=" + amd64_integer(len(program.package_name)) + " pkg=" + program.package_name + " entry_len=" + amd64_integer(len(program.entry_symbol)) + " entry=" + program.entry_symbol)
         }

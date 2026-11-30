@@ -48,6 +48,19 @@ func canonical_char(string source, int index) string {
     return std.prelude.char_at(source, index)
 }
 
+func canonical_slice(string source, int start, int end) string {
+    if start < 0 { start = 0 }
+    if end < start { return "" }
+    if end > len(source) { end = len(source) }
+    out := ""
+    i := start
+    for i < end {
+        out = out + canonical_char(source, i)
+        i = i + 1
+    }
+    return out
+}
+
 func canonical_ident_start(string ch) bool {
     return ch == "_" || (ch >= "a" && ch <= "z") || (ch >= "A" && ch <= "Z")
 }
@@ -70,6 +83,7 @@ func canonical_fail(canonical_parser initial, string message) canonical_parser {
 }
 
 func canonical_advance(canonical_parser initial) canonical_parser {
+    trace := runtime_env_get("S_IDENTITY_TRACE", "") == "1"
     state := initial
     if state.error != "" { return state }
     n := len(state.source)
@@ -103,7 +117,10 @@ func canonical_advance(canonical_parser initial) canonical_parser {
     }
     state.token_line = state.line
     state.token = ""
-    if state.position >= n { return state }
+    if state.position >= n {
+        if trace { eprintln("IDTRACE boundary=C.advance eof pos=" + std.prelude.to_string(state.position)) }
+        return state
+    }
     start := state.position
     ch := canonical_char(state.source, start)
     if ch >= "0" && ch <= "9" && !(ch == "0" && (canonical_char(state.source, start + 1) == "x" || canonical_char(state.source, start + 1) == "X")) {
@@ -146,7 +163,28 @@ func canonical_advance(canonical_parser initial) canonical_parser {
             return canonical_fail(state, "illegal character: " + ch)
         }
     }
-    state.token = std.prelude.prelude_slice(state.source, start, state.position)
+    if trace {
+        eprintln(
+            "IDTRACE boundary=C.advance slice_start="
+            + std.prelude.to_string(start)
+            + " slice_end="
+            + std.prelude.to_string(state.position)
+        )
+        eprintln("IDTRACE boundary=C.advance char_start_len=" + std.prelude.to_string(len(canonical_char(state.source, start))))
+        eprintln("IDTRACE boundary=C.advance slice_fixed01_len=" + std.prelude.to_string(len(std.prelude.prelude_slice(state.source, 0, 1))))
+        eprintln("IDTRACE boundary=C.advance slice_0_end_len=" + std.prelude.to_string(len(std.prelude.prelude_slice(state.source, 0, state.position))))
+    }
+    token := canonical_slice(state.source, start, state.position)
+    if trace { eprintln("IDTRACE boundary=C.advance token_local_len=" + std.prelude.to_string(len(token))) }
+    state.token = token
+    if trace {
+        eprintln(
+            "IDTRACE boundary=C.advance token_len="
+            + std.prelude.to_string(len(state.token))
+            + " pos="
+            + std.prelude.to_string(state.position)
+        )
+    }
     return state
 }
 
@@ -589,7 +627,7 @@ func canonical_negate_expression(expr value) expr {
             if canonical_number_type(number.value) == "float" { return expr.int(compile.internal.ast.int_expr { value: "-" + number.value, inferred_type: option.some("float") }) }
             start := 0
             for start < len(number.value) && canonical_char(number.value, start) == "0" { start = start + 1 }
-            if std.prelude.prelude_slice(number.value, start, len(number.value)) == "9223372036854775808" {
+            if canonical_slice(number.value, start, len(number.value)) == "9223372036854775808" {
                 return expr.int(compile.internal.ast.int_expr { value: "-9223372036854775808", inferred_type: option.none })
             }
         },
@@ -1015,7 +1053,20 @@ func canonical_struct(canonical_parser initial) canonical_parser {
 }
 
 func canonical_parse(string source) (source_file, syntax_error) {
+    trace := runtime_env_get("S_IDENTITY_TRACE", "") == "1"
+    if trace { eprintln("IDTRACE boundary=C.inner source_len=" + std.prelude.to_string(len(source))) }
+    if trace { eprintln("IDTRACE boundary=C.inner char0_len=" + std.prelude.to_string(len(canonical_char(source, 0)))) }
+    if trace { eprintln("IDTRACE boundary=C.inner slice01_len=" + std.prelude.to_string(len(std.prelude.prelude_slice(source, 0, 1)))) }
+    if trace { eprintln("IDTRACE boundary=C.inner slice02_len=" + std.prelude.to_string(len(std.prelude.prelude_slice(source, 0, 2)))) }
+    if trace {
+        ch0 := canonical_char(source, 0)
+        if ch0 == "p" { eprintln("IDTRACE boundary=C.inner ch0_eq_p=1") } else { eprintln("IDTRACE boundary=C.inner ch0_eq_p=0") }
+        if ch0 == " " { eprintln("IDTRACE boundary=C.inner ch0_eq_space=1") } else { eprintln("IDTRACE boundary=C.inner ch0_eq_space=0") }
+    }
     state := canonical_advance(canonical_parser { source: source, position: 0, line: 1, token_line: 1, token: "", error: "" })
+    if trace { eprintln("IDTRACE boundary=C.inner state_source_len=" + std.prelude.to_string(len(state.source))) }
+    if trace { eprintln("IDTRACE boundary=C.inner state_char0_len=" + std.prelude.to_string(len(canonical_char(state.source, 0)))) }
+    if trace { eprintln("IDTRACE boundary=C.inner token_len=" + std.prelude.to_string(len(state.token))) }
     output := compile.internal.ast.source_file { pkg: "", uses: compile.internal.ast.use_decl[](), items: compile.internal.ast.item[](), item_packages: string[]() }
     package_name := ""
     public := false
@@ -1041,7 +1092,7 @@ func canonical_parse(string source) (source_file, syntax_error) {
                 if state.token == ";" { state = canonical_advance(state); continue }
                 path := state.token
                 if canonical_char(path, 0) == "\"" {
-                    path = std.prelude.prelude_slice(path, 1, len(path) - 1)
+                    path = canonical_slice(path, 1, len(path) - 1)
                     state = canonical_advance(state)
                 } else { state = canonical_path(state); path = state.text }
                 output.uses.push(compile.internal.ast.use_decl { path: path, alias: option.none })
@@ -1051,7 +1102,7 @@ func canonical_parse(string source) (source_file, syntax_error) {
             state.external_function = true
             state = canonical_advance(state)
             if canonical_char(state.token, 0) == "\"" {
-                state.extern_library = std.prelude.prelude_slice(state.token, 1, len(state.token) - 1)
+                state.extern_library = canonical_slice(state.token, 1, len(state.token) - 1)
                 state = canonical_advance(state)
             }
             if state.token != "func" { state = canonical_fail(state, "extern requires a function declaration") }
@@ -1093,6 +1144,16 @@ func canonical_parse(string source) (source_file, syntax_error) {
         } else { state = canonical_fail(state, "unsupported top-level declaration: " + state.token) }
         state = canonical_cursor(state)
     }
+    if trace {
+        eprintln(
+            "IDTRACE boundary=C.inner end error_len="
+            + std.prelude.to_string(len(state.error))
+            + " out_pkg_len="
+            + std.prelude.to_string(len(output.pkg))
+            + " out_items="
+            + std.prelude.to_string(len(output.items))
+        )
+    }
     if state.error != "" { return compile.internal.ast.source_file {}, syntax_error { message: state.error, line: state.token_line, column: 1 } }
     if output.pkg == "" { return compile.internal.ast.source_file {}, syntax_error { message: "expected package declaration", line: 1, column: 1 } }
     return output, syntax_error { message: "", line: 0, column: 0 }
@@ -1130,7 +1191,7 @@ func canonical_assignment(canonical_parser initial, expr left, bool allow_tuple)
             state.statement = stmt.expr(compile.internal.ast.expr_stmt { expr: rhs })
             return state
         }
-        if operator != "=" && operator != ":=" { rhs = expr.binary(compile.internal.ast.binary_expr { left: std.prelude.box(left), op: std.prelude.prelude_slice(operator, 0, len(operator) - 1), right: std.prelude.box(rhs), inferred_type: option.none }) }
+        if operator != "=" && operator != ":=" { rhs = expr.binary(compile.internal.ast.binary_expr { left: std.prelude.box(left), op: canonical_slice(operator, 0, len(operator) - 1), right: std.prelude.box(rhs), inferred_type: option.none }) }
         if operator == ":=" { state.statement = stmt.let(compile.internal.ast.var_stmt { name: name, type_name: option.none, value: rhs }) }
         else { state.statement = stmt.assign(compile.internal.ast.assign_stmt { name: name, value: rhs }) }
         return state

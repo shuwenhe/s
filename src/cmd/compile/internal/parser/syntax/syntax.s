@@ -37,7 +37,8 @@ func tokenize(string source) (string[], syntax_error) {
 }
 
 func parse_source(string source) (source_file, syntax_error) {
-    return canonical_parse(source)
+    parsed, parse_error := canonical_parse(source)
+    return parsed, parse_error
 }
 
 func parse_source_result(string source) parsed_source_result {
@@ -61,6 +62,10 @@ func parse_source_status(string source) int {
     parsed, error := parse_source(source)
     if error.message != "" { return 1 }
     return 0
+}
+
+func parse_source_input_len(string source) int {
+    return len(source)
 }
 
 func contains_source_text(string source, string needle) bool {
