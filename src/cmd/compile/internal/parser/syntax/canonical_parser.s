@@ -633,13 +633,13 @@ func canonical_negate_expression(expr value) expr {
 }
 
 func canonical_expression(canonical_parser initial, int minimum) canonical_parser {
-    state := initial
+    state := canonical_cursor(initial)
     trace := runtime_env_get("S_IDENTITY_TRACE", "") == "1"
     if state.error != "" { return state }
     value := expr.name(compile.internal.ast.name_expr { name: "()", inferred_type: option.some("()") })
     token := state.token
     if token == "[" {
-        probe := canonical_advance(state)
+        probe := canonical_advance(canonical_cursor(state))
         if probe.token == "]" {
             after := canonical_advance(probe)
             if !canonical_ident(after.token) && after.token != "[" && after.token != "&" && after.token != "*" {
@@ -703,12 +703,12 @@ func canonical_expression(canonical_parser initial, int minimum) canonical_parse
     }
     for state.error == "" {
         if state.token == "*" {
-            probe := canonical_advance(state)
+            precedence := canonical_precedence("*")
+            probe := canonical_advance(canonical_cursor(state))
             if probe.token == ")" || probe.token == "," || probe.token == ";" || probe.token == "}" {
                 value = expr.borrow(compile.internal.ast.borrow_expr { target: std.prelude.box(value), mutable: true, inferred_type: option.none })
                 state = probe
             } else {
-                precedence := canonical_precedence(state.token)
                 if precedence < minimum { break }
                 state = canonical_expression(probe, precedence + 1)
                 value = expr.binary(compile.internal.ast.binary_expr { left: std.prelude.box(value), op: "*", right: std.prelude.box(state.expression), inferred_type: option.none })
@@ -917,7 +917,7 @@ func canonical_function(canonical_parser initial) canonical_parser {
         type_name := state.text
         if !canonical_ident(state.token) { return canonical_fail(state, "expected parameter name") }
         parameter_name := state.token
-        probe := canonical_advance(state)
+        probe := canonical_advance(canonical_cursor(state))
         if type_name == first + "*" && (probe.token == "." || probe.token == "[") {
             state = canonical_parse_type(state)
             type_name = state.text + "*"
@@ -1051,7 +1051,7 @@ func canonical_struct(canonical_parser initial) canonical_parser {
             type_name = state.text
         } else {
             if !canonical_ident(state.token) { return canonical_fail(state, "expected field name") }
-            probe := canonical_advance(state)
+            probe := canonical_advance(canonical_cursor(state))
             if type_name == first + "*" && (probe.token == "." || probe.token == "[") {
                 field_name = first
                 state = canonical_parse_type(state)

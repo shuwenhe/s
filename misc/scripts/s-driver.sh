@@ -18,6 +18,21 @@ fi
 
 compiler="$root/bin/s_compiler"
 
+if [ -z "${S_TARGET_OS:-}" ]; then
+    S_TARGET_OS=linux
+    export S_TARGET_OS
+fi
+
+if [ -z "${S_TARGET_ARCH:-}" ]; then
+    case "$(uname -m)" in
+        x86_64|amd64) S_TARGET_ARCH=amd64 ;;
+        aarch64|arm64) S_TARGET_ARCH=arm64 ;;
+    esac
+    if [ -n "${S_TARGET_ARCH:-}" ]; then
+        export S_TARGET_ARCH
+    fi
+fi
+
 trace_authority() {
 
     if [ "${S_DRIVER_AUTHORITY_TRACE:-}" = "1" ]; then

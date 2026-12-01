@@ -56,7 +56,9 @@ typedef struct arm64_module {
 } arm64_module;
 
 static size_t arm64_literal_counter = 0;
+static int arm64_array_literal_depth = 0;
 static bool arm64_is_string_literal(const char *text);
+static bool arm64_is_array_literal(const char *text);
 static const arm64_module *arm64_emitting_module = NULL;
 
 static void arm64_copy_text(char *dst, size_t cap, const char *src) {
@@ -165,8 +167,14 @@ static bool arm64_is_string_literal(const char *text) {
 	return len >= 2 && text[0] == '"' && text[len - 1] == '"';
 }
 
+static bool arm64_is_array_literal(const char *text) {
+	size_t len = text ? strlen(text) : 0;
+	return len >= 2 && text[0] == '[' && text[len - 1] == ']';
+}
+
 static bool arm64_is_literal(const char *text) {
 	if (!text || !*text) return false;
+	if (arm64_is_array_literal(text)) return true;
 	if (arm64_is_string_literal(text)) return true;
 	if (arm64_is_integer(text)) return true;
 	if (strcmp(text, "true") == 0 || strcmp(text, "false") == 0) return true;
@@ -337,6 +345,7 @@ static bool arm64_emit_stack_load(FILE *out, const char *reg, int offset, compil
 static bool arm64_emit_stack_store(FILE *out, const char *reg, int offset, compile_error *err);
 static bool arm64_emit_global_load(FILE *out, int index, const char *reg, compile_error *err);
 static bool arm64_emit_global_store(FILE *out, int index, const char *reg, compile_error *err);
+static bool arm64_emit_array_literal(FILE *out, const arm64_function *fn, const char *value, const char *reg, compile_error *err);
 
 static bool arm64_is_projection_path(const char *text) {
 	const char *dot = NULL;
@@ -602,12 +611,116 @@ static bool arm64_emit_global_store(FILE *out, int index, const char *reg, compi
 	return true;
 }
 
+static bool arm64_emit_array_literal(FILE *out, const arm64_function *fn, const char *value, const char *reg, compile_error *err) {
+	const char *p;
+	const char *start;
+	const char *end = value + strlen(value) - 1;
+	char item[ARM64_TEXT_CAP];
+	char *trim_end;
+	int count = 0;
+	int depth = 0;
+	int in_string = 0;
+	int item_index = 0;
+	static const char *saved_array_regs[] = {
+		"x28", "x27", "x26", "x25", "x24",
+		"x23", "x22", "x21", "x20", "x19",
+	};
+	const char *saved_array_reg = NULL;
+	int saved_depth = arm64_array_literal_depth;
+	bool ok = false;
+
+	if (saved_depth >= 10) {
+		error_set(err, ERR_SEMANTIC, 0, 0, "arm64 standalone array literal nesting too deep in %s", fn->name);
+		return false;
+	}
+	saved_array_reg = saved_array_regs[saved_depth];
+	arm64_array_literal_depth++;
+
+	for (p = value + 1, start = p; p <= end; p++) {
+		int separator = p == end || (*p == ',' && !in_string && depth == 0);
+		if (*p == '"' && (p == value + 1 || p[-1] != '\\')) in_string = !in_string;
+		if (*p == '[' && !in_string) depth++;
+		if (*p == ']' && !in_string && depth > 0) depth--;
+		if (!separator) continue;
+		if ((size_t)(p - start) >= sizeof(item)) {
+			error_set(err, ERR_SEMANTIC, 0, 0, "arm64 standalone array literal item too long in %s", fn->name);
+			return false;
+		}
+		memcpy(item, start, (size_t)(p - start));
+		item[p - start] = '\0';
+		trim_end = item + strlen(item);
+		while (trim_end > item && isspace((unsigned char)trim_end[-1])) *--trim_end = '\0';
+		memmove(item, item + strspn(item, " \t\r\n"), strlen(item) + 1);
+		if (item[0] != '\0') count++;
+		start = p + 1;
+	}
+
+	if (!arm64_emit_u64_immediate(out, "x0", (uint64_t)(unsigned int)count, err)) return false;
+	if (fprintf(out, "    bl s_array_new\n") < 0) {
+		error_set(err, ERR_SEMANTIC, 0, 0, "failed writing arm64 standalone array literal allocation");
+		return false;
+	}
+
+	for (p = value + 1, start = p, depth = 0, in_string = 0, item_index = 0; p <= end; p++) {
+		int separator = p == end || (*p == ',' && !in_string && depth == 0);
+		int element_offset = 16 + item_index * 8;
+		if (*p == '"' && (p == value + 1 || p[-1] != '\\')) in_string = !in_string;
+		if (*p == '[' && !in_string) depth++;
+		if (*p == ']' && !in_string && depth > 0) depth--;
+		if (!separator) continue;
+		memcpy(item, start, (size_t)(p - start));
+		item[p - start] = '\0';
+		trim_end = item + strlen(item);
+		while (trim_end > item && isspace((unsigned char)trim_end[-1])) *--trim_end = '\0';
+		memmove(item, item + strspn(item, " \t\r\n"), strlen(item) + 1);
+		if (item[0] != '\0') {
+			if (fprintf(out, "    mov %s, x0\n", saved_array_reg) < 0) {
+				error_set(err, ERR_SEMANTIC, 0, 0, "failed writing arm64 standalone array literal save");
+				goto done;
+			}
+			if (!arm64_emit_load_value(out, fn, item, "x9", err)) goto done;
+			if (fprintf(out, "    mov x0, %s\n", saved_array_reg) < 0) {
+				error_set(err, ERR_SEMANTIC, 0, 0, "failed writing arm64 standalone array literal restore");
+				goto done;
+			}
+			if (element_offset <= 4095) {
+				if (fprintf(out, "    str x9, [x0, #%d]\n", element_offset) < 0) {
+					error_set(err, ERR_SEMANTIC, 0, 0, "failed writing arm64 standalone array literal store");
+					goto done;
+				}
+			} else {
+				if (!arm64_emit_u64_immediate(out, "x12", (uint64_t)(unsigned int)element_offset, err)) goto done;
+				if (fprintf(out, "    add x12, x0, x12\n    str x9, [x12]\n") < 0) {
+					error_set(err, ERR_SEMANTIC, 0, 0, "failed writing arm64 standalone array literal indexed store");
+					goto done;
+				}
+			}
+			item_index++;
+		}
+		start = p + 1;
+	}
+
+	if (strcmp(reg, "x0") != 0) {
+		if (fprintf(out, "    mov %s, x0\n", reg) < 0) {
+			error_set(err, ERR_SEMANTIC, 0, 0, "failed writing arm64 standalone array literal move");
+			goto done;
+		}
+	}
+	ok = true;
+done:
+	arm64_array_literal_depth = saved_depth;
+	return ok;
+}
+
 static bool arm64_emit_load_value(FILE *out, const arm64_function *fn, const char *operand, const char *reg, compile_error *err) {
 	int offset = 0;
 	int global_index = -1;
 	if (!operand || !*operand || strcmp(operand, "_") == 0) {
 		error_set(err, ERR_SEMANTIC, 0, 0, "arm64 standalone missing operand");
 		return false;
+	}
+	if (arm64_is_array_literal(operand)) {
+		return arm64_emit_array_literal(out, fn, operand, reg, err);
 	}
 	if (arm64_is_literal(operand)) {
 		return arm64_emit_load_literal(out, operand, reg, err);
@@ -955,17 +1068,40 @@ write_error:
 
 static bool arm64_emit_runtime_helpers(FILE *out, compile_error *err) {
 	if (fprintf(out,
-		".bss\n"
-		".balign 16\n"
-		".global s_heap_storage_begin\n"
-		".global s_heap_storage_end\n"
-		".global s_heap_cursor\n"
-		"s_heap_storage_begin:\n"
-		"    .skip 67108864\n"
-		"s_heap_storage_end:\n"
 		".data\n"
 		".balign 8\n"
+		".global s_heap_storage_begin\n"
+		"s_heap_storage_begin:\n"
+		"    .xword 0\n"
+		".global s_heap_storage_end\n"
+		"s_heap_storage_end:\n"
+		"    .xword 0\n"
+		".global s_heap_cursor\n"
 		"s_heap_cursor:\n"
+		"    .xword 0\n"
+		".global s_alloc_total_calls\n"
+		"s_alloc_total_calls:\n"
+		"    .xword 0\n"
+		".global s_alloc_total_bytes\n"
+		"s_alloc_total_bytes:\n"
+		"    .xword 0\n"
+		".global s_alloc_peak_used\n"
+		"s_alloc_peak_used:\n"
+		"    .xword 0\n"
+		".global s_alloc_max_request\n"
+		"s_alloc_max_request:\n"
+		"    .xword 0\n"
+		".global s_alloc_failures\n"
+		"s_alloc_failures:\n"
+		"    .xword 0\n"
+		".global s_alloc_last_request\n"
+		"s_alloc_last_request:\n"
+		"    .xword 0\n"
+		".global s_alloc_last_cursor\n"
+		"s_alloc_last_cursor:\n"
+		"    .xword 0\n"
+		".global s_alloc_last_capacity\n"
+		"s_alloc_last_capacity:\n"
 		"    .xword 0\n"
 		".global s_projection_store_tmp\n"
 		"s_projection_store_tmp:\n"
@@ -976,22 +1112,99 @@ static bool arm64_emit_runtime_helpers(FILE *out, compile_error *err) {
 		"s_alloc:\n"
 		"    add x11, x0, #15\n"
 		"    and x11, x11, #0xfffffffffffffff0\n"
+		"    adrp x16, s_alloc_total_calls\n"
+		"    add x16, x16, :lo12:s_alloc_total_calls\n"
+		"    ldr x17, [x16]\n"
+		"    add x17, x17, #1\n"
+		"    str x17, [x16]\n"
+		"    adrp x16, s_alloc_max_request\n"
+		"    add x16, x16, :lo12:s_alloc_max_request\n"
+		"    ldr x17, [x16]\n"
+		"    cmp x11, x17\n"
+		"    b.ls 0f\n"
+		"    str x11, [x16]\n"
+		"0:\n"
+		"    cbnz x11, 1f\n"
 		"    adrp x9, s_heap_cursor\n"
 		"    add x9, x9, :lo12:s_heap_cursor\n"
-		"    ldr x10, [x9]\n"
-		"    cbnz x10, 1f\n"
-		"    adrp x10, s_heap_storage_begin\n"
-		"    add x10, x10, :lo12:s_heap_storage_begin\n"
+		"    ldr x0, [x9]\n"
+		"    ret\n"
 		"1:\n"
-		"    add x12, x10, x11\n"
-		"    adrp x13, s_heap_storage_end\n"
-		"    add x13, x13, :lo12:s_heap_storage_end\n"
+		"    adrp x9, s_heap_cursor\n"
+		"    add x9, x9, :lo12:s_heap_cursor\n"
+		"    adrp x14, s_heap_storage_begin\n"
+		"    add x14, x14, :lo12:s_heap_storage_begin\n"
+		"    adrp x15, s_heap_storage_end\n"
+		"    add x15, x15, :lo12:s_heap_storage_end\n"
+		"    ldr x10, [x9]\n"
+		"    cbnz x10, 2f\n"
+		"    mov x0, xzr\n"
+		"    mov x1, #0\n"
+		"    movk x1, #0x10, lsl #32\n"
+		"    mov x2, #3\n"
+		"    mov x3, #0x4022\n"
+		"    mov x4, #-1\n"
+		"    mov x5, xzr\n"
+		"    mov x8, #222\n"
+		"    svc #0\n"
+		"    mov x17, #-4095\n"
+		"    cmp x0, x17\n"
+		"    b.hs 9f\n"
+		"    str x0, [x14]\n"
+		"    mov x17, #0\n"
+		"    movk x17, #0x10, lsl #32\n"
+		"    add x17, x0, x17\n"
+		"    str x17, [x15]\n"
+		"    str x0, [x9]\n"
+		"    mov x10, x0\n"
+		"2:\n"
+		"    adds x12, x10, x11\n"
+		"    b.hs 9f\n"
+		"    ldr x13, [x15]\n"
 		"    cmp x12, x13\n"
-		"    b.hi 2f\n"
+		"    b.hi 9f\n"
+		"4:\n"
 		"    str x12, [x9]\n"
+		"    adrp x16, s_alloc_total_bytes\n"
+		"    add x16, x16, :lo12:s_alloc_total_bytes\n"
+		"    ldr x17, [x16]\n"
+		"    add x17, x17, x11\n"
+		"    str x17, [x16]\n"
+		"    ldr x17, [x14]\n"
+		"    sub x17, x12, x17\n"
+		"    adrp x16, s_alloc_peak_used\n"
+		"    add x16, x16, :lo12:s_alloc_peak_used\n"
+		"    ldr x13, [x16]\n"
+		"    cmp x17, x13\n"
+		"    b.ls 5f\n"
+		"    str x17, [x16]\n"
+		"5:\n"
 		"    mov x0, x10\n"
 		"    ret\n"
-		"2:\n"
+		"9:\n"
+		"    adrp x16, s_alloc_failures\n"
+		"    add x16, x16, :lo12:s_alloc_failures\n"
+		"    ldr x17, [x16]\n"
+		"    add x17, x17, #1\n"
+		"    str x17, [x16]\n"
+		"    adrp x16, s_alloc_last_request\n"
+		"    add x16, x16, :lo12:s_alloc_last_request\n"
+		"    str x11, [x16]\n"
+		"    adrp x16, s_alloc_last_cursor\n"
+		"    add x16, x16, :lo12:s_alloc_last_cursor\n"
+		"    str x10, [x16]\n"
+		"    ldr x12, [x14]\n"
+		"    ldr x13, [x15]\n"
+		"    cmp x13, x12\n"
+		"    b.lo 10f\n"
+		"    sub x12, x13, x12\n"
+		"    b 11f\n"
+		"10:\n"
+		"    mov x12, xzr\n"
+		"11:\n"
+		"    adrp x16, s_alloc_last_capacity\n"
+		"    add x16, x16, :lo12:s_alloc_last_capacity\n"
+		"    str x12, [x16]\n"
 		"    mov x0, xzr\n"
 		"    ret\n"
 		".size s_alloc, .-s_alloc\n"
@@ -1014,14 +1227,22 @@ static bool arm64_emit_runtime_helpers(FILE *out, compile_error *err) {
 		".global s_array_new\n"
 		".type s_array_new, %%function\n"
 		"s_array_new:\n"
-		"    stp x19, x30, [sp, #-16]!\n"
+		"    stp x19, x20, [sp, #-16]!\n"
+		"    stp x30, xzr, [sp, #-16]!\n"
 		"    mov x19, x0\n"
 		"    cmp x19, #0\n"
 		"    b.lt 3f\n"
-		"    mov x9, #16\n"
-		"    add x0, x9, x19, lsl #3\n"
+		"    mov x20, x19\n"
+		"    cmp x20, #1\n"
+		"    b.ge 2f\n"
+		"    mov x20, #1\n"
+		"2:\n"
+		"    mov x9, #24\n"
+		"    add x0, x9, x20, lsl #3\n"
 		"    bl s_alloc\n"
 		"    cbz x0, 3f\n"
+		"    str x20, [x0]\n"
+		"    add x0, x0, #8\n"
 		"    mov x10, #4\n"
 		"    str x10, [x0]\n"
 		"    str x19, [x0, #8]\n"
@@ -1029,18 +1250,19 @@ static bool arm64_emit_runtime_helpers(FILE *out, compile_error *err) {
 		"4:\n"
 		"    cmp x11, x19\n"
 		"    b.ge 5f\n"
-		"    mov x12, #0\n"
-		"    str x12, [x0, #16]\n"
+		"    str xzr, [x0, #16]\n"
 		"    add x0, x0, #8\n"
 		"    add x11, x11, #1\n"
 		"    b 4b\n"
 		"5:\n"
 		"    sub x0, x0, x19, lsl #3\n"
-		"    ldp x19, x30, [sp], #16\n"
+		"    ldp x30, xzr, [sp], #16\n"
+		"    ldp x19, x20, [sp], #16\n"
 		"    ret\n"
 		"3:\n"
 		"    mov x0, xzr\n"
-		"    ldp x19, x30, [sp], #16\n"
+		"    ldp x30, xzr, [sp], #16\n"
+		"    ldp x19, x20, [sp], #16\n"
 		"    ret\n"
 		".size s_array_new, .-s_array_new\n"
 		".global s_index_get\n"
@@ -1096,11 +1318,13 @@ static bool arm64_emit_runtime_helpers(FILE *out, compile_error *err) {
 		".type s_array_append, %%function\n"
 		"s_array_append:\n"
 		"    stp x19, x20, [sp, #-16]!\n"
-		"    stp x21, x30, [sp, #-16]!\n"
+		"    stp x21, x22, [sp, #-16]!\n"
+		"    stp x30, xzr, [sp, #-16]!\n"
 		"    mov x19, x0\n"
 		"    mov x20, x1\n"
 		"    mov x21, #0\n"
-		"    cbz x19, 8f\n"
+		"    mov x22, #1\n"
+		"    cbz x19, 14f\n"
 		"    mov x9, #0xffff\n"
 		"    cmp x19, x9\n"
 		"    b.ls 11f\n"
@@ -1110,25 +1334,52 @@ static bool arm64_emit_runtime_helpers(FILE *out, compile_error *err) {
 		"    cmp x9, #4\n"
 		"    b.ne 11f\n"
 		"    ldr x21, [x19, #8]\n"
+		"    ldr x22, [x19, #-8]\n"
+		"    cmp x21, x22\n"
+		"    b.lt 12f\n"
 		"8:\n"
-		"    add x0, x21, #1\n"
-		"    bl s_array_new\n"
+		"    add x9, x21, #1\n"
+		"    mov x22, x9\n"
+		"    cbz x19, 14f\n"
+		"    ldr x10, [x19, #-8]\n"
+		"    lsl x10, x10, #1\n"
+		"    cmp x10, x22\n"
+		"    csel x22, x10, x22, gt\n"
+		"14:\n"
+		"    mov x0, #24\n"
+		"    add x0, x0, x22, lsl #3\n"
+		"    bl s_alloc\n"
 		"    cbz x0, 10f\n"
+		"    str x22, [x0]\n"
+		"    add x0, x0, #8\n"
+		"    mov x9, #4\n"
+		"    str x9, [x0]\n"
+		"    str x21, [x0, #8]\n"
 		"    mov x9, #0\n"
 		"9:\n"
 		"    cmp x9, x21\n"
-		"    b.ge 12f\n"
+		"    b.ge 13f\n"
 		"    add x10, x19, #16\n"
 		"    ldr x11, [x10, x9, lsl #3]\n"
 		"    add x12, x0, #16\n"
 		"    str x11, [x12, x9, lsl #3]\n"
 		"    add x9, x9, #1\n"
 		"    b 9b\n"
+		"13:\n"
+		"    add x10, x0, #16\n"
+		"    str x20, [x10, x21, lsl #3]\n"
+		"    add x21, x21, #1\n"
+		"    str x21, [x0, #8]\n"
+		"    b 10f\n"
 		"12:\n"
 		"    add x10, x0, #16\n"
 		"    str x20, [x10, x21, lsl #3]\n"
+		"    add x21, x21, #1\n"
+		"    str x21, [x19, #8]\n"
+		"    mov x0, x19\n"
 		"10:\n"
-		"    ldp x21, x30, [sp], #16\n"
+		"    ldp x30, xzr, [sp], #16\n"
+		"    ldp x21, x22, [sp], #16\n"
 		"    ldp x19, x20, [sp], #16\n"
 		"    ret\n"
 		"11:\n"
@@ -1193,7 +1444,11 @@ static bool arm64_emit_assembly(FILE *out, const arm64_module *module, compile_e
 		"    adrp x11, s_host_envp\n"
 		"    add x11, x11, :lo12:s_host_envp\n"
 		"    str x13, [x11]\n"
+		"    bl s_runtime_init\n"
 		"    bl s_fn_main\n"
+		"    mov x19, x0\n"
+		"    bl s_alloc_trace_report\n"
+		"    mov x0, x19\n"
 		"    mov x8, #93\n"
 		"    svc #0\n") < 0) return false;
 	if (fprintf(out, ".L_divzero:\n    mov x0, #86\n    mov x8, #93\n    svc #0\n") < 0) return false;

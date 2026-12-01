@@ -17,8 +17,26 @@ func native_target_os() string {
     return runtime_env_get("S_TARGET_OS", "linux")
 }
 
+func native_detect_host_arch() string {
+    host := runtime_env_get("HOSTTYPE", "")
+    if host == "" {
+        host = runtime_env_get("MACHTYPE", "")
+    }
+    if host == "x86_64" || host == "amd64" || host == "x64" || host == "x86_64-pc-linux-gnu" || host == "x86_64-unknown-linux-gnu" {
+        return "amd64"
+    }
+    if host == "aarch64" || host == "arm64" || host == "aarch64-unknown-linux-gnu" {
+        return "arm64"
+    }
+    return "amd64"
+}
+
 func native_target_arch() string {
-    return runtime_env_get("S_TARGET_ARCH", "amd64")
+    target := runtime_env_get("S_TARGET_ARCH", "")
+    if target != "" {
+        return target
+    }
+    return native_detect_host_arch()
 }
 
 func native_target_protocol_supported() bool {
