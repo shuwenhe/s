@@ -3,48 +3,48 @@ import (
     "std"
 )
 struct reg_amounts {
-    int_regs int
-    float_regs int
+    int int_regs
+    int float_regs
 }
 
 struct abi_config {
-    offset_for_locals int
-    regs reg_amounts
-    which int
+    int offset_for_locals
+    reg_amounts reg_amounts
+    int which
 }
 
 struct abi_param_assignment {
-    type_name string
-    name string
-    registers int[]
-    offset int
+    string type_name
+    string name
+    int[] registers
+    int offset
 }
 
 struct abi_param_result_info {
-    inparams abi_param_assignment[]
-    outparams abi_param_assignment[]
-    offset_to_spill_area int
-    spill_area_size int
-    in_registers_used int
-    out_registers_used int
-    config abi_config
+    abi_param_assignment[] inparams
+    abi_param_assignment[] outparams
+    int offset_to_spill_area
+    int spill_area_size
+    int in_registers_used
+    int out_registers_used
+    int locals_offset_base
 }
 
 struct register_layout {
-    types string[]
-    offsets int[]
+    string[] types
+    int[] offsets
 }
 
 struct assign_state {
-    r_total reg_amounts
-    r_used reg_amounts
-    stack_offset int
-    spill_offset int
+    reg_amounts r_total
+    reg_amounts r_used
+    int stack_offset
+    int spill_offset
 }
 
 struct reg_alloc_result {
-    ok bool
-    regs int[]
+    bool ok
+    int[] regs
 }
 
 // Local helper to convert int to string (avoids dependency issues during bootstrap)
@@ -74,7 +74,7 @@ func abi_int_to_string(int value) string {
 
 func new_abi_config(int i_regs_count, int f_regs_count, int offset_for_locals, int which) abi_config {
     abi_config {
-        offset_for_locals: offset_for_locals, regs reg_amounts {
+        offset_for_locals: offset_for_locals, reg_amounts reg_amounts {
             int_regs: i_regs_count, float_regs f_regs_count,
         }, which which,
     }
@@ -89,7 +89,7 @@ func locals_offset(abi_config config) int {
 }
 
 func float_index_for(abi_config config, int r) int {
-    r - config.regs.int_regs
+    r - config.reg_amounts.int_regs
 }
 
 func in_params(abi_param_result_info info) abi_param_assignment[] {
@@ -125,7 +125,7 @@ func out_registers_used(abi_param_result_info info) int {
 }
 
 func arg_width(abi_param_result_info info) int {
-    info.spill_area_size + info.offset_to_spill_area - locals_offset(info.config)
+    info.spill_area_size + info.offset_to_spill_area - info.locals_offset_base
 }
 
 func abi_param_offset(abi_param_assignment assignment) int {
@@ -136,13 +136,11 @@ func abi_param_offset(abi_param_assignment assignment) int {
 }
 
 func frame_offset(abi_param_assignment assignment, abi_param_result_info info) int {
-    if assignment.offset < 0 {
-        return -1
-    }
+    local_base := info.locals_offset_base
     if len(assignment.registers) == 0 {
-        return assignment.offset - locals_offset(info.config)
+        return assignment.offset - local_base
     }
-    assignment.offset + spill_area_offset(info) - locals_offset(info.config)
+    assignment.offset + spill_area_offset(info) - local_base
 }
 
 func reg_string(reg_amounts amounts, int r) string {
@@ -164,36 +162,25 @@ func assignment_string(abi_param_assignment assignment, abi_config config, bool 
     i := 0
     for i < len(assignment.registers) {
         r := assignment.registers[i]
-        regs = regs + " " + reg_string(config.regs, r)
+        regs = regs + " " + reg_string(config.reg_amounts, r)
         if extra {
             regs = regs + "(" + abi_int_to_string(r) + ")"
         }
         i = i + 1
     }
     if extra {
-        regs = regs + " | #I=" + abi_int_to_string(config.regs.int_regs) + " #F=" + abi_int_to_string(config.regs.float_regs)
+        regs = regs + " | #I=" + abi_int_to_string(config.reg_amounts.int_regs) + " #F=" + abi_int_to_string(config.reg_amounts.float_regs)
     }
     regs + " } " + offname + ": " + abi_int_to_string(assignment.offset) + " typ: " + assignment.type_name
 }
 
 func info_string(abi_param_result_info info) string {
-    out := ""
-    i := 0
-    for i < len(info.inparams) {
-        out = out + "IN: " + abi_int_to_string(i) + ": " + assignment_string(info.inparams[i], info.config, false) + "\n"
-        i = i + 1
-    }
-    i = 0
-    for i < len(info.outparams) {
-        out = out + "OUT: " + abi_int_to_string(i) + ": " + assignment_string(info.outparams[i], info.config, false) + "\n"
-        i = i + 1
-    }
-    out + "offsetToSpillArea: " + abi_int_to_string(info.offset_to_spill_area) + " spillAreaSize: " + abi_int_to_string(info.spill_area_size)
+    "offsetToSpillArea: " + abi_int_to_string(info.offset_to_spill_area) + " spillAreaSize: " + abi_int_to_string(info.spill_area_size)
 }
 
 func num_param_regs(abi_config config, string type_name) int {
     need := reg_amounts_for_type(type_name)
-    if need.int_regs > config.regs.int_regs || need.float_regs > config.regs.float_regs {
+    if need.int_regs > config.reg_amounts.int_regs || need.float_regs > config.reg_amounts.float_regs {
         return -1
     }
     need.int_regs + need.float_regs
@@ -201,7 +188,7 @@ func num_param_regs(abi_config config, string type_name) int {
 
 func abi_analyze_types(abi_config config, string[] params, string[] results) abi_param_result_info {
     state := assign_state {
-        r_total: config.regs, r_used reg_amounts { int_regs: 0, float_regs 0 }, stack_offset config.offset_for_locals, spill_offset 0,
+        r_total: config.reg_amounts, r_used reg_amounts { int_regs: 0, float_regs 0 }, stack_offset config.offset_for_locals, spill_offset 0,
     }
     inparams := abi_param_assignment[]()
     i := 0
@@ -209,9 +196,9 @@ func abi_analyze_types(abi_config config, string[] params, string[] results) abi
         inparams = append(inparams, assign_param(state, params[i], "", false))
         i = i + 1
     }
-    state.stack_offset = align_to(state.stack_offset, reg_size())
+    stack_offset := align_to(state.stack_offset, reg_size())
     in_regs_used := state.r_used.int_regs + state.r_used.float_regs
-    state.r_used = reg_amounts { int_regs: 0, float_regs 0 }
+    zero_regs := reg_amounts { int_regs: 0, float_regs 0 }
     outparams := abi_param_assignment[]()
     i = 0
     for i < len(results) {
@@ -219,7 +206,7 @@ func abi_analyze_types(abi_config config, string[] params, string[] results) abi
         i = i + 1
     }
     abi_param_result_info {
-        inparams: inparams, outparams outparams, offset_to_spill_area align_to(state.stack_offset, reg_size()), spill_area_size align_to(state.spill_offset, reg_size()), in_registers_used in_regs_used, out_registers_used state.r_used.int_regs + state.r_used.float_regs, config config,
+        inparams: inparams, outparams outparams, offset_to_spill_area align_to(stack_offset, reg_size()), spill_area_size align_to(state.spill_offset, reg_size()), in_registers_used in_regs_used, out_registers_used zero_regs.int_regs + zero_regs.float_regs, locals_offset_base config.offset_for_locals,
     }
 }
 
@@ -272,8 +259,8 @@ func compute_padding(abi_param_assignment assignment, int slots) int[] {
 }
 
 struct offset_result {
-    offsets int[]
-    next int
+    int[] offsets
+    int next
 }
 
 func append_param_offsets(int[] offsets, int at, string type_name) offset_result {
