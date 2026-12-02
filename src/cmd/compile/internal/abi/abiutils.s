@@ -198,7 +198,7 @@ func abi_analyze_types(abi_config config, string[] params, string[] results) abi
     }
     stack_offset := align_to(state.stack_offset, reg_size())
     in_regs_used := state.r_used.int_regs + state.r_used.float_regs
-    zero_regs := reg_amounts { int_regs: 0, float_regs 0 }
+    state.r_used = reg_amounts { int_regs: 0, float_regs 0 }
     outparams := abi_param_assignment[]()
     i = 0
     for i < len(results) {
@@ -206,7 +206,7 @@ func abi_analyze_types(abi_config config, string[] params, string[] results) abi
         i = i + 1
     }
     abi_param_result_info {
-        inparams: inparams, outparams outparams, offset_to_spill_area align_to(stack_offset, reg_size()), spill_area_size align_to(state.spill_offset, reg_size()), in_registers_used in_regs_used, out_registers_used zero_regs.int_regs + zero_regs.float_regs, locals_offset_base config.offset_for_locals,
+        inparams: inparams, outparams outparams, offset_to_spill_area align_to(stack_offset, reg_size()), spill_area_size align_to(state.spill_offset, reg_size()), in_registers_used in_regs_used, out_registers_used state.r_used.int_regs + state.r_used.float_regs, locals_offset_base config.offset_for_locals,
     }
 }
 
