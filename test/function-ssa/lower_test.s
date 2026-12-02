@@ -165,6 +165,14 @@ func check_invalid_inputs() int {
     external_sink.external = true
     external_sink.blocks = mir_program_block[]{}
     external_module.functions[2] = external_sink
+    rebuilt_external := lower_mir_program("sample", "sample.main", external_module.functions)
+    if rebuilt_external.error != "" { return 13 }
+    external_module = rebuilt_external.program
+    altered_external := external_module
+    altered_edge := altered_external.calls[1]
+    altered_edge.external_symbol = "forged"
+    altered_external.calls[1] = altered_edge
+    if lower_function_mir_to_ssa(altered_external).error == "" { return 14 }
     declared_external := lower_function_mir_to_ssa(external_module)
     if declared_external.error != "" { return 6 }
     external_declaration := declared_external.program.functions[2]

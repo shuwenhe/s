@@ -40,6 +40,9 @@ struct mir_program_function {
     string[] result_types
     mir_program_block[] blocks
     bool external
+    string external_library
+    string external_symbol
+    string calling_convention
 }
 
 struct mir_program_call {
@@ -47,6 +50,10 @@ struct mir_program_call {
     string callee
     int block_id
     int instruction_index
+    bool external
+    string external_library
+    string external_symbol
+    string calling_convention
 }
 
 struct mir_program_global {
@@ -476,9 +483,10 @@ func mir_program_value_use_error(mir_program_function function_data, int[][] dom
     return "undefined MIR operand"
 }
 
-func mir_program_append_call(mir_program_call[] calls, string caller, string callee, int block_id, int instruction_index) mir_program_call[] {
+func mir_program_append_call(mir_program_call[] calls, string caller, mir_program_function target, int block_id, int instruction_index) mir_program_call[] {
     calls.push(mir_program_call {
-        caller: caller, callee: callee, block_id: block_id, instruction_index: instruction_index,
+        caller: caller, callee: target.symbol, block_id: block_id, instruction_index: instruction_index,
+        external: target.external, external_library: target.external_library, external_symbol: target.external_symbol, calling_convention: target.calling_convention,
     })
     return calls
 }
@@ -520,7 +528,9 @@ func lower_mir_program_with_globals(string package_name, string entry_symbol, mi
             for n < len(functions[i].blocks[b].instructions) {
                 ins := functions[i].blocks[b].instructions[n]
                 if ins.op == "call" {
-                    calls = mir_program_append_call(calls, functions[i].symbol, ins.symbol, functions[i].blocks[b].id, n)
+                    target := mir_program_function_index(functions, ins.symbol)
+                    if target < 0 { result.error = "unknown callee: " + ins.symbol; return result }
+                    calls = mir_program_append_call(calls, functions[i].symbol, functions[target], functions[i].blocks[b].id, n)
                 }
                 n = n + 1
             }

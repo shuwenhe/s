@@ -123,9 +123,28 @@ func program_signature_with_enums(string package_name, function_decl declaration
         result_type := declaration.sig.return_type.unwrap()
         if result_type != "" { results = append(results, program_enum_type(result_type, package_name, enums)) }
     }
+    library := ""
+    external_symbol := ""
+    convention := ""
+    if declaration.body.is_none() {
+        library = declaration.extern_library
+        external_symbol = declaration.sig.name
+        position := 0
+        for position < len(library) {
+            if std.prelude.char_at(library, position) == ":" {
+                external_symbol = __host_slice(library, position + 1, len(library))
+                library = __host_slice(library, 0, position)
+                break
+            }
+            position = position + 1
+        }
+        if library == "libc" || library == "c" { convention = "c" }
+        if library == "intrinsic" { convention = "intrinsic" }
+    }
     return mir_program_function {
         symbol: package_name + "." + declaration.sig.name, params: params,
         result_types: results, blocks: mir_program_block[](), external: declaration.body.is_none(),
+        external_library: library, external_symbol: external_symbol, calling_convention: convention,
     }
 }
 
@@ -1775,6 +1794,9 @@ func program_native_intrinsic_function(mir_program_function initial_signature, s
     blocks = append(blocks, block)
     signature.blocks = blocks
     signature.external = false
+    signature.external_library = ""
+    signature.external_symbol = ""
+    signature.calling_convention = ""
     return signature
 }
 
@@ -1814,6 +1836,9 @@ func program_native_length_function(mir_program_function initial_signature) mir_
     blocks = append(blocks, block)
     signature.blocks = blocks
     signature.external = false
+    signature.external_library = ""
+    signature.external_symbol = ""
+    signature.calling_convention = ""
     return signature
 }
 

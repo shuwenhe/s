@@ -16,8 +16,8 @@ func function_ssa_append_value(function_ssa_value[] values, int id, string op, i
     return values
 }
 
-func function_ssa_append_call(function_ssa_call[] calls, string caller, string callee, int block_id, int value_id) function_ssa_call[] {
-    calls.push(function_ssa_call { caller: caller, callee: callee, block_id: block_id, value_id: value_id })
+func function_ssa_append_call(function_ssa_call[] calls, string caller, mir_program_function target, int block_id, int value_id) function_ssa_call[] {
+    calls.push(function_ssa_call { caller: caller, callee: target.symbol, block_id: block_id, value_id: value_id, external: target.external, external_library: target.external_library, external_symbol: target.external_symbol, calling_convention: target.calling_convention })
     return calls
 }
 
@@ -49,6 +49,7 @@ func function_ssa_append_function(function_ssa_function[] functions, mir_program
         symbol: source_function.symbol, parameter_types: parameter_types,
         result_types: source_function.result_types, blocks: blocks,
         entry_block: entry, exit_block: exit,
+        external_library: source_function.external_library, external_symbol: source_function.external_symbol, calling_convention: source_function.calling_convention,
     })
     return functions
 }
@@ -73,7 +74,7 @@ func function_mir_input_error(mir_program program) string {
     for i < len(program.calls) {
         supplied := program.calls[i]
         actual := validated.program.calls[i]
-        if supplied.caller != actual.caller || supplied.callee != actual.callee || supplied.block_id != actual.block_id || supplied.instruction_index != actual.instruction_index {
+        if supplied.caller != actual.caller || supplied.callee != actual.callee || supplied.block_id != actual.block_id || supplied.instruction_index != actual.instruction_index || supplied.external != actual.external || supplied.external_library != actual.external_library || supplied.external_symbol != actual.external_symbol || supplied.calling_convention != actual.calling_convention {
             return "MIR call edge mismatch"
         }
         i = i + 1
@@ -164,7 +165,11 @@ func lower_function_mir_to_ssa(mir_program program) function_ssa_result {
                 output_values[len(output_values) - 1].symbol = instruction.symbol
                 output_values[len(output_values) - 1].field_names = instruction.field_names
                 if op == "array_make" || op == "array_new" || op == "array_get" || op == "array_len" || op == "array_append" || op == "array_set" { output_values[len(output_values) - 1].symbol = mir_program_physical_type(instruction.symbol, program.enums) }
-                if op == "call" { output_calls = function_ssa_append_call(output_calls, input_function.symbol, instruction.symbol, input_block.id, value_id) }
+                if op == "call" {
+                    target := mir_program_function_index(program.functions, instruction.symbol)
+                    if target < 0 { result.error = "unknown callee: " + instruction.symbol; return result }
+                    output_calls = function_ssa_append_call(output_calls, input_function.symbol, program.functions[target], input_block.id, value_id)
+                }
                 n = n + 1
             }
             predecessors := mir_program_predecessors(input_function, input_block.id)

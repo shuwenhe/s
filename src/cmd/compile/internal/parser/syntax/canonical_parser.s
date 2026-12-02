@@ -6,6 +6,7 @@ import (
 )
 
 extern "intrinsic" func __host_byte_at(string source, int index) int
+extern "intrinsic" func runtime_env_get(string key, string fallback) string
 
 // Canonical parsing owns source positions and produces the shared syntax AST.
 // Value states make progress/error propagation explicit across recursive calls.

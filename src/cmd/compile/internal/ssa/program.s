@@ -37,6 +37,9 @@ struct function_ssa_function {
     function_ssa_block[] blocks
     int entry_block
     int exit_block
+    string external_library
+    string external_symbol
+    string calling_convention
 }
 
 struct function_ssa_call {
@@ -45,6 +48,10 @@ struct function_ssa_call {
     string callee
     int block_id
     int value_id
+    bool external
+    string external_library
+    string external_symbol
+    string calling_convention
 }
 
 struct function_ssa_global {
@@ -504,6 +511,7 @@ func verify_ssa_program(function_ssa_program program) string {
             previous = previous + 1
         }
         target := program.functions[callee]
+        if call.external != ssa_function_external(target) || call.external_library != target.external_library || call.external_symbol != target.external_symbol || call.calling_convention != target.calling_convention { return "SSA call target metadata mismatch" }
         if len(value.operands) != len(target.parameter_types) { return "call argument count: " + call.callee }
         a := 0
         for a < len(value.operands) {
