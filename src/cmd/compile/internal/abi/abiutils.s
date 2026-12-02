@@ -269,19 +269,15 @@ struct offset_result {
 }
 
 func append_param_offsets(int[] offsets, int at, string type_name) offset_result {
-    result_offsets := int[]()
     size := type_size(type_name)
     if size == 0 {
-        return offset_result { offsets: result_offsets, next: at }
+        return offset_result { offsets: int[](), next: at }
     }
     if is_complex_type(type_name) || size > reg_size() {
         half := size / 2
-        result_offsets = append(result_offsets, at)
-        result_offsets = append(result_offsets, at + half)
-        return offset_result { offsets: result_offsets, next: at + size }
+        return offset_result { offsets: append(append(int[](), at), at + half), next: at + size }
     }
-    result_offsets = append(result_offsets, at)
-    offset_result { offsets: result_offsets, next: at + size }
+    offset_result { offsets: append(int[](), at), next: at + size }
 }
 
 func append_param_types(string[] initial_rts, string type_name) string[] {
