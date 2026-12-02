@@ -188,21 +188,21 @@ func num_param_regs(abi_config config, string type_name) int {
 
 func abi_analyze_types(abi_config config, string[] params, string[] results) abi_param_result_info {
     state := assign_state {
-        r_total: config.reg_amounts, r_used reg_amounts { int_regs: 0, float_regs 0 }, stack_offset config.offset_for_locals, spill_offset 0,
+        r_total: config.reg_amounts, r_used: reg_amounts { int_regs: 0, float_regs: 0 }, stack_offset: config.offset_for_locals, spill_offset: 0,
     }
     inparams := abi_param_assignment[]()
     i := 0
     for i < len(params) {
-        inparams = append(inparams, assign_param(state, params[i], "", false))
+        inparams = append(inparams, assign_param(state*, params[i], "", false))
         i = i + 1
     }
     stack_offset := align_to(state.stack_offset, reg_size())
     in_regs_used := state.r_used.int_regs + state.r_used.float_regs
-    state.r_used = reg_amounts { int_regs: 0, float_regs 0 }
+    state.r_used = reg_amounts { int_regs: 0, float_regs: 0 }
     outparams := abi_param_assignment[]()
     i = 0
     for i < len(results) {
-        outparams = append(outparams, assign_param(state, results[i], "", true))
+        outparams = append(outparams, assign_param(state*, results[i], "", true))
         i = i + 1
     }
     abi_param_result_info {
@@ -318,7 +318,7 @@ func append_param_types(string[] initial_rts, string type_name) string[] {
     rts
 }
 
-func assign_param(assign_state state, string type_name, string name, bool is_result) abi_param_assignment {
+func assign_param(assign_state* state, string type_name, string name, bool is_result) abi_param_assignment {
     alloc := try_alloc_regs(state, type_name)
     offset := -1
     if !alloc.ok {
@@ -333,7 +333,7 @@ func assign_param(assign_state state, string type_name, string name, bool is_res
     }
 }
 
-func try_alloc_regs(assign_state state, string type_name) reg_alloc_result {
+func try_alloc_regs(assign_state* state, string type_name) reg_alloc_result {
     if type_size(type_name) == 0 {
         return reg_alloc_result { ok: false, regs int[]() }
     }
@@ -366,7 +366,7 @@ func next_slot(int offset, string type_name) int {
 
 func reg_amounts_for_type(string type_name) reg_amounts {
     if is_zero_size_type(type_name) {
-        return reg_amounts { int_regs: 0, float_regs 0 }
+        return reg_amounts { int_regs: 0, float_regs: 0 }
     }
     if is_complex_type(type_name) {
         return reg_amounts { int_regs: 0, float_regs 2 }
@@ -375,19 +375,19 @@ func reg_amounts_for_type(string type_name) reg_amounts {
         return reg_amounts { int_regs: 0, float_regs 1 }
     }
     if is_string_type(type_name) {
-        return reg_amounts { int_regs: 2, float_regs 0 }
+        return reg_amounts { int_regs: 2, float_regs: 0 }
     }
     if is_slice_type(type_name) {
-        return reg_amounts { int_regs: 3, float_regs 0 }
+        return reg_amounts { int_regs: 3, float_regs: 0 }
     }
     if is_interface_type(type_name) {
-        return reg_amounts { int_regs: 2, float_regs 0 }
+        return reg_amounts { int_regs: 2, float_regs: 0 }
     }
     words := (type_size(type_name) + reg_size() - 1) / reg_size()
     if words < 1 {
         words = 1
     }
-    reg_amounts { int_regs: words, float_regs 0 }
+    reg_amounts { int_regs: words, float_regs: 0 }
 }
 
 func reg_size() int {
