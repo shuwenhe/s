@@ -45,7 +45,6 @@ struct assign_state {
 struct reg_alloc_result {
     bool ok
     int[] regs
-    reg_amounts next_used
 }
 
 // Local helper to convert int to string (avoids dependency issues during bootstrap)
@@ -75,9 +74,9 @@ func abi_int_to_string(int value) string {
 
 func new_abi_config(int i_regs_count, int f_regs_count, int offset_for_locals, int which) abi_config {
     abi_config {
-        offset_for_locals: offset_for_locals, reg_amounts: reg_amounts {
-            int_regs: i_regs_count, float_regs: f_regs_count,
-        }, which: which,
+        offset_for_locals: offset_for_locals, reg_amounts reg_amounts {
+            int_regs: i_regs_count, float_regs f_regs_count,
+        }, which which,
     }
 }
 
@@ -194,7 +193,7 @@ func abi_analyze_types(abi_config config, string[] params, string[] results) abi
     inparams := abi_param_assignment[]()
     i := 0
     for i < len(params) {
-        inparams = append(inparams, assign_param(state*, params[i], true))
+        inparams = append(inparams, assign_param(state*, params[i], "", false))
         i = i + 1
     }
     stack_offset := align_to(state.stack_offset, reg_size())
@@ -203,11 +202,11 @@ func abi_analyze_types(abi_config config, string[] params, string[] results) abi
     outparams := abi_param_assignment[]()
     i = 0
     for i < len(results) {
-        outparams = append(outparams, assign_param(state*, results[i], false))
+        outparams = append(outparams, assign_param(state*, results[i], "", true))
         i = i + 1
     }
     abi_param_result_info {
-        inparams: inparams, outparams: outparams, offset_to_spill_area: align_to(stack_offset, reg_size()), spill_area_size: align_to(state.spill_offset, reg_size()), in_registers_used: in_regs_used, out_registers_used: state.r_used.int_regs + state.r_used.float_regs, locals_offset_base: config.offset_for_locals,
+        inparams: inparams, outparams outparams, offset_to_spill_area align_to(stack_offset, reg_size()), spill_area_size align_to(state.spill_offset, reg_size()), in_registers_used in_regs_used, out_registers_used state.r_used.int_regs + state.r_used.float_regs, locals_offset_base config.offset_for_locals,
     }
 }
 
@@ -231,13 +230,13 @@ func register_types(abi_param_assignment[] assignments) string[] {
 func register_types_and_offsets(abi_param_assignment assignment) register_layout {
     if len(assignment.registers) == 0 {
         return register_layout {
-            types: string[](), offsets: int[](),
+            types: string[](), offsets int[](),
         }
     }
     types := append_param_types(string[](), assignment.type_name)
     pair := append_param_offsets(int[](), 0, assignment.type_name)
     register_layout {
-        types: types, offsets: pair.offsets,
+        types: types, offsets pair.offsets,
     }
 }
 
@@ -270,7 +269,7 @@ struct offset_result {
 }
 
 func append_param_offsets(int[] offsets, int at, string type_name) offset_result {
-    result_offsets := offsets
+    result_offsets := int[]()
     size := type_size(type_name)
     if size == 0 {
         return offset_result { offsets: result_offsets, next: at }
@@ -284,8 +283,6 @@ func append_param_offsets(int[] offsets, int at, string type_name) offset_result
     result_offsets = append(result_offsets, at)
     offset_result { offsets: result_offsets, next: at + size }
 }
-
-
 
 func append_param_types(string[] initial_rts, string type_name) string[] {
     var rts = initial_rts
@@ -326,52 +323,76 @@ func append_param_types(string[] initial_rts, string type_name) string[] {
     rts
 }
 
+func assign_param(assign_state* state, string type_name, string name, bool is_result) abi_param_assignment {
+    alloc := try_alloc_regs(state, type_name)
+    offset := -1
+    if !alloc.ok {
+        offset = next_slot(state.stack_offset, type_name)
+        state.stack_offset = align_to(offset + type_size(type_name), alignment_for_type(type_name))
+    } else if !is_result {
+        offset = next_slot(state.spill_offset, type_name)
+        state.spill_offset = align_to(offset + type_size(type_name), alignment_for_type(type_name))
+    }
+    abi_param_assignment {
+        type_name: type_name, name name, registers alloc.regs, offset offset,
+    }
+}
 
+func try_alloc_regs(assign_state* state, string type_name) reg_alloc_result {
+    if type_size(type_name) == 0 {
+        return reg_alloc_result { ok: false, regs int[]() }
+    }
+    need := reg_amounts_for_type(type_name)
+    if need.int_regs > state.r_total.int_regs - state.r_used.int_regs {
+        return reg_alloc_result { ok: false, regs int[]() }
+    }
+    if need.float_regs > state.r_total.float_regs - state.r_used.float_regs {
+        return reg_alloc_result { ok: false, regs int[]() }
+    }
+    regs := int[]()
+    i := 0
+    for i < need.int_regs {
+        regs = append(regs, state.r_used.int_regs + i)
+        i = i + 1
+    }
+    i = 0
+    for i < need.float_regs {
+        regs = append(regs, state.r_total.int_regs + state.r_used.float_regs + i)
+        i = i + 1
+    }
+    state.r_used.int_regs = state.r_used.int_regs + need.int_regs
+    state.r_used.float_regs = state.r_used.float_regs + need.float_regs
+    reg_alloc_result { ok: true, regs regs }
+}
 
 func next_slot(int offset, string type_name) int {
     align_to(offset, alignment_for_type(type_name))
 }
 
-func is_zero_size_type(string type_name) bool {
-    type_name == "" || type_name == "()" || type_name == "unit" || type_name == "struct{}"
-}
-
-func is_float_type(string type_name) bool {
-    type_name == "float32" || type_name == "float64" || type_name == "float"
-}
-
-func is_complex_type(string type_name) bool {
-    type_name == "complex64" || type_name == "complex128"
-}
-
-func starts_with(string text, string prefix) bool {
-    if len(text) < len(prefix) {
-        return false
+func reg_amounts_for_type(string type_name) reg_amounts {
+    if is_zero_size_type(type_name) {
+        return reg_amounts { int_regs: 0, float_regs: 0 }
     }
-    i := 0
-    for i < len(prefix) {
-        if text[i] != prefix[i] {
-            return false
-        }
-        i = i + 1
+    if is_complex_type(type_name) {
+        return reg_amounts { int_regs: 0, float_regs 2 }
     }
-    true
-}
-
-func is_simd_type(string type_name) bool {
-    starts_with(type_name, "simd")
-}
-
-func is_string_type(string type_name) bool {
-    type_name == "string"
-}
-
-func is_slice_type(string type_name) bool {
-    starts_with(type_name, "[]")
-}
-
-func is_interface_type(string type_name) bool {
-    type_name == "iface" || type_name == "interface" || type_name == "any"
+    if is_float_type(type_name) {
+        return reg_amounts { int_regs: 0, float_regs 1 }
+    }
+    if is_string_type(type_name) {
+        return reg_amounts { int_regs: 2, float_regs: 0 }
+    }
+    if is_slice_type(type_name) {
+        return reg_amounts { int_regs: 3, float_regs: 0 }
+    }
+    if is_interface_type(type_name) {
+        return reg_amounts { int_regs: 2, float_regs: 0 }
+    }
+    words := (type_size(type_name) + reg_size() - 1) / reg_size()
+    if words < 1 {
+        words = 1
+    }
+    reg_amounts { int_regs: words, float_regs: 0 }
 }
 
 func reg_size() int {
@@ -446,75 +467,44 @@ func align_to(int value, int to) int {
     value + to - m
 }
 
-func reg_amounts_for_type(string type_name) reg_amounts {
-    if is_zero_size_type(type_name) {
-        return reg_amounts { int_regs: 0, float_regs: 0 }
-    }
-    if is_complex_type(type_name) {
-        return reg_amounts { int_regs: 0, float_regs: 2 }
-    }
-    if is_float_type(type_name) {
-        return reg_amounts { int_regs: 0, float_regs: 1 }
-    }
-    if is_string_type(type_name) {
-        return reg_amounts { int_regs: 2, float_regs: 0 }
-    }
-    if is_slice_type(type_name) {
-        return reg_amounts { int_regs: 3, float_regs: 0 }
-    }
-    if is_interface_type(type_name) {
-        return reg_amounts { int_regs: 2, float_regs: 0 }
-    }
-    words := (type_size(type_name) + reg_size() - 1) / reg_size()
-    if words < 1 {
-        words = 1
-    }
-    reg_amounts { int_regs: words, float_regs: 0 }
+func is_zero_size_type(string type_name) bool {
+    type_name == "" || type_name == "()" || type_name == "unit" || type_name == "struct{}"
 }
 
-func assign_param(assign_state* state, string type_name, bool spill_for_register_param) abi_param_assignment {
-    alloc := try_alloc_regs(state.r_total, state.r_used, type_name)
-    state.r_used = alloc.next_used
-    offset := -1
-    if !alloc.ok {
-        offset = next_slot(state.stack_offset, type_name)
-        state.stack_offset = align_to(offset + type_size(type_name), alignment_for_type(type_name))
-    } else if spill_for_register_param {
-        offset = next_slot(state.spill_offset, type_name)
-        state.spill_offset = align_to(offset + type_size(type_name), alignment_for_type(type_name))
-    }
-    abi_param_assignment {
-        type_name: type_name, name: "", registers: alloc.regs, offset: offset,
-    }
+func is_float_type(string type_name) bool {
+    type_name == "float32" || type_name == "float64" || type_name == "float"
 }
 
-func try_alloc_regs(reg_amounts r_total, reg_amounts r_used, string type_name) reg_alloc_result {
-    if type_size(type_name) == 0 {
-        return reg_alloc_result {
-            ok: false, regs: int[](), next_used: r_used,
-        }
+func is_complex_type(string type_name) bool {
+    type_name == "complex64" || type_name == "complex128"
+}
+
+func is_simd_type(string type_name) bool {
+    starts_with(type_name, "simd")
+}
+
+func is_string_type(string type_name) bool {
+    type_name == "string"
+}
+
+func is_slice_type(string type_name) bool {
+    starts_with(type_name, "[]")
+}
+
+func is_interface_type(string type_name) bool {
+    type_name == "iface" || type_name == "interface" || type_name == "any"
+}
+
+func starts_with(string text, string prefix) bool {
+    if len(text) < len(prefix) {
+        return false
     }
-    need := reg_amounts_for_type(type_name)
-    if need.int_regs <= r_total.int_regs - r_used.int_regs && need.float_regs <= r_total.float_regs - r_used.float_regs {
-        regs := int[]()
-        j := 0
-        for j < need.int_regs {
-            regs = append(regs, r_used.int_regs + j)
-            j = j + 1
+    i := 0
+    for i < len(prefix) {
+        if text[i] != prefix[i] {
+            return false
         }
-        j = 0
-        for j < need.float_regs {
-            regs = append(regs, r_total.int_regs + r_used.float_regs + j)
-            j = j + 1
-        }
-        next_used := reg_amounts {
-            int_regs: r_used.int_regs + need.int_regs, float_regs: r_used.float_regs + need.float_regs,
-        }
-        return reg_alloc_result {
-            ok: true, regs: regs, next_used: next_used,
-        }
+        i = i + 1
     }
-    reg_alloc_result {
-        ok: false, regs: int[](), next_used: r_used,
-    }
+    true
 }
