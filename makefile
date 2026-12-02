@@ -157,6 +157,7 @@ selfhost-protocol-check: seed-compiler-bin
 	@bash test/native-bootstrap-diagnostic/native_source_reader_check.sh
 	@python3 test/native-bootstrap-diagnostic/native_source_memory_check.py
 	@bash test/native-bootstrap-diagnostic/native_host_tools_check.sh
+	@bash test/native-bootstrap-diagnostic/native_target_arch_autodetect_check.sh
 	@bash test/native-bootstrap-diagnostic/native_global_state_check.sh
 	@bash test/native-bootstrap-diagnostic/native_fs_result_check.sh
 	@bash test/native-bootstrap-diagnostic/native_string_index_check.sh
@@ -434,6 +435,7 @@ selfhost-native-fs-check: seed-compiler-bin
 .PHONY: selfhost-native-string-check
 selfhost-native-string-check: seed-compiler-bin
 	@bash test/native-bootstrap-diagnostic/native_string_index_check.sh
+	@bash test/native-bootstrap-diagnostic/native_large_add_check.sh
 
 .PHONY: selfhost-canonical-mir-check
 selfhost-canonical-mir-check: compiler
@@ -459,6 +461,8 @@ selfhost-canonical-parser-check: seed-compiler-bin
 	@bash test/native-bootstrap-diagnostic/canonical_array_ast_check.sh
 	@bash test/native-bootstrap-diagnostic/canonical_switch_ast_check.sh
 	@bash test/native-bootstrap-diagnostic/canonical_tuple_ast_check.sh
+	@bash test/native-bootstrap-diagnostic/canonical_statement_assignment_check.sh
+	@bash test/native-bootstrap-diagnostic/canonical_star_precedence_check.sh
 
 .PHONY: selfhost-canonical-production-check
 selfhost-canonical-production-check: compiler selfhost-canonical-parser-check

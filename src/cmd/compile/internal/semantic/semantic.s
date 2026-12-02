@@ -1830,7 +1830,9 @@ func check_stmt_in_scope(stmt stmt, type_binding[] env, borrow_record[] borrow_s
             root := borrow_place_name(value.target)
             if root == "" { errors = errors + add_error(source, diagnostics, "e3124", "store requires a named place", "=") }
             if borrow_state_has_conflict(borrow_state, root, true) { errors = errors + add_error(source, diagnostics, "e3056", "cannot assign to a borrowed place", root) }
-            if !types_compatible(target.type_name, rhs.type_name) { errors = errors + add_error(source, diagnostics, "e3003", "store type mismatch", "=") }
+            if !types_compatible(target.type_name, rhs.type_name) {
+                errors = errors + add_error(source, diagnostics, "e3003", "store type mismatch (target=" + target.type_name + ", value=" + rhs.type_name + ")", "=")
+            }
             if value.op != "=" && !(target.type_name == "float" && rhs.type_name == "float" && (value.op == "+=" || value.op == "-=" || value.op == "*=" || value.op == "/=")) && (!types_compatible("int", target.type_name) || !types_compatible("int", rhs.type_name)) { errors = errors + add_error(source, diagnostics, "e3018", "compound store requires int", value.op) }
             errors
         }

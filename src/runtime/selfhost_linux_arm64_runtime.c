@@ -35,14 +35,23 @@ typedef struct {
 
 extern void *s_alloc(uint64_t size);
 extern uint64_t s_heap_cursor;
-extern unsigned char s_heap_storage_begin[];
-extern unsigned char s_heap_storage_end[];
+extern uint64_t s_heap_storage_begin;
+extern uint64_t s_heap_storage_end;
+extern uint64_t s_alloc_total_calls;
+extern uint64_t s_alloc_total_bytes;
+extern uint64_t s_alloc_peak_used;
+extern uint64_t s_alloc_max_request;
+extern uint64_t s_alloc_failures;
+extern uint64_t s_alloc_last_request;
+extern uint64_t s_alloc_last_cursor;
+extern uint64_t s_alloc_last_capacity;
 extern unsigned char s_literal_rodata_begin[];
 extern unsigned char s_literal_rodata_end[];
 
 uint64_t s_host_argc = 0;
 char **s_host_argv = (char **)0;
 char **s_host_envp = (char **)0;
+uint64_t s_alloc_trace_enabled = 0;
 
 static unsigned char s_byte_value_data[256];
 static struct {
@@ -60,6 +69,7 @@ static struct {
     unsigned char bytes[7];
 } s_record_type_key = {2, 6, {'_', '_', 't', 'y', 'p', 'e', 0}};
 SV s_cmp(SV left, SV right);
+static int s_text_equal_n(const char *a, const char *b, uint64_t n);
 
 static inline SV s_int_tag(int64_t value) {
     return (SV)value;
@@ -148,6 +158,88 @@ static uint64_t s_text_len(const char *text) {
     return n;
 }
 
+static void s_diag_write_cstr(const char *text) {
+    uint64_t len = s_text_len(text);
+    if (len == 0) return;
+    (void)s_syscall3(64, 2, (long)text, (long)len);
+}
+
+static void s_diag_write_u64(uint64_t value) {
+    char buf[32];
+    uint64_t i = 0;
+    if (value == 0) {
+        buf[0] = '0';
+        (void)s_syscall3(64, 2, (long)buf, 1);
+        return;
+    }
+    while (value > 0 && i < sizeof(buf)) {
+        buf[i] = (char)('0' + (value % 10));
+        value /= 10;
+        i++;
+    }
+    while (i > 0) {
+        i--;
+        (void)s_syscall3(64, 2, (long)(buf + i), 1);
+    }
+}
+
+static int s_env_is_truthy(const char *key) {
+    uint64_t key_len = s_text_len(key);
+    uint64_t i = 0;
+    if (!s_host_envp) return 0;
+    while (s_host_envp[i]) {
+        char *entry = s_host_envp[i];
+        uint64_t pos = 0;
+        while (entry[pos] && entry[pos] != '=') pos++;
+        if (entry[pos] == '=' && pos == key_len && s_text_equal_n(entry, key, key_len)) {
+            const char *value = entry + pos + 1;
+            uint64_t len = s_text_len(value);
+            if (len == 0) return 0;
+            if (len == 1 && value[0] == '1') return 1;
+            if (len == 2 && value[0] == 'o' && value[1] == 'n') return 1;
+            if (len == 3 && value[0] == 'y' && value[1] == 'e' && value[2] == 's') return 1;
+            if (len == 4 && value[0] == 't' && value[1] == 'r' && value[2] == 'u' && value[3] == 'e') return 1;
+            return 0;
+        }
+        i++;
+    }
+    return 0;
+}
+
+void s_runtime_init(void) {
+    s_alloc_trace_enabled = s_env_is_truthy("S_ALLOC_TRACE") ? 1 : 0;
+}
+
+void s_alloc_trace_report(void) {
+    uint64_t begin = s_heap_storage_begin;
+    uint64_t end = s_heap_storage_end;
+    uint64_t cursor = s_heap_cursor;
+    uint64_t capacity = (end >= begin) ? (end - begin) : 0;
+    uint64_t used = (cursor >= begin) ? (cursor - begin) : 0;
+    if (!s_alloc_trace_enabled) return;
+    s_diag_write_cstr("ALLOCTRACE total_calls=");
+    s_diag_write_u64(s_alloc_total_calls);
+    s_diag_write_cstr(" total_allocated=");
+    s_diag_write_u64(s_alloc_total_bytes);
+    s_diag_write_cstr(" peak_used=");
+    s_diag_write_u64(s_alloc_peak_used);
+    s_diag_write_cstr(" used=");
+    s_diag_write_u64(used);
+    s_diag_write_cstr(" capacity=");
+    s_diag_write_u64(capacity);
+    s_diag_write_cstr(" max_request=");
+    s_diag_write_u64(s_alloc_max_request);
+    s_diag_write_cstr(" failures=");
+    s_diag_write_u64(s_alloc_failures);
+    s_diag_write_cstr(" last_request=");
+    s_diag_write_u64(s_alloc_last_request);
+    s_diag_write_cstr(" last_cursor=");
+    s_diag_write_u64(s_alloc_last_cursor);
+    s_diag_write_cstr(" last_capacity=");
+    s_diag_write_u64(s_alloc_last_capacity);
+    s_diag_write_cstr("\n");
+}
+
 static int s_text_equal_n(const char *a, const char *b, uint64_t n) {
     uint64_t i = 0;
     for (i = 0; i < n; i++) if (a[i] != b[i]) return 0;
@@ -180,8 +272,10 @@ static int s_is_managed_pointer(SV value) {
     uintptr_t empty_ptr = (uintptr_t)s_empty_string();
     if (!value || s_is_tagged_int(value)) return 0;
     if ((p & 7ULL) != 0) return 0;
-    if (heap_used == 0 || heap_used < heap_begin || heap_used > heap_end) heap_used = heap_begin;
-    if (p >= heap_begin && p < heap_used) return 1;
+    if (heap_begin != 0 && heap_end >= heap_begin) {
+        if (heap_used == 0 || heap_used < heap_begin || heap_used > heap_end) heap_used = heap_begin;
+        if (p >= heap_begin && p < heap_used) return 1;
+    }
     if (p >= byte_begin && p < byte_end) return 1;
     if (p >= ro_begin && p < ro_end) return 1;
     if (p == empty_ptr) return 1;
@@ -311,17 +405,14 @@ SV s_record_set_path(SV object, SV path, SV value) {
 }
 
 SV s_value_add(SV left, SV right) {
-    if (s_is_tagged_int(left) && s_is_tagged_int(right)) {
-        return s_int_tag(s_int_untag(left) + s_int_untag(right));
-    }
-    {
-        s_string *a = s_expect_string(left);
-        s_string *b = s_expect_string(right);
-        s_string *out;
-        uint64_t i = 0;
-        if (left == 0 && b && b->tag == 2) return right;
-        if (right == 0 && a && a->tag == 2) return left;
-        if (!a || !b || a->tag != 2 || b->tag != 2) return 0;
+    s_string *a = s_expect_string(left);
+    s_string *b = s_expect_string(right);
+    s_string *out;
+    uint64_t i = 0;
+    if (a && b) {
+        if (left == 0 && b->tag == 2) return right;
+        if (right == 0 && a->tag == 2) return left;
+        if (a->tag != 2 || b->tag != 2) return 0;
         if (a->len == 0) return right;
         if (b->len == 0) return left;
         if (a->len > (~(uint64_t)0) - b->len) return 0;
@@ -334,6 +425,7 @@ SV s_value_add(SV left, SV right) {
         out->bytes[out->len] = 0;
         return (SV)out;
     }
+    return s_int_tag(s_int_untag(left) + s_int_untag(right));
 }
 
 SV s_cmp(SV left, SV right) {
