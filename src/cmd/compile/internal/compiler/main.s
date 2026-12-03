@@ -552,7 +552,9 @@ func handle_compile_unit(string[] args) int {
     if identity_trace { eprintln("IDTRACE boundary=D.semantic errors=" + amd64_integer(len(checked.errors))) }
     if len(checked.errors) != 0 {
         diagnostic := checked.errors[0]
-        eprintln("canonical semantic:" + amd64_integer(diagnostic.line) + ":" + amd64_integer(diagnostic.column) + ": " + diagnostic.code + ": " + diagnostic.message)
+        anchor_suffix := ""
+        if diagnostic.anchor != "" { anchor_suffix = " [anchor=" + diagnostic.anchor + "]" }
+        eprintln("canonical semantic:" + amd64_integer(diagnostic.line) + ":" + amd64_integer(diagnostic.column) + ": " + diagnostic.code + ": " + diagnostic.message + anchor_suffix)
         return 1
     }
     annotated := compile.internal.mono.annotate_canonical_calls(parsed, checked, source)

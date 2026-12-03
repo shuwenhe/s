@@ -471,7 +471,8 @@ func mir_program_value_use_error(mir_program_function function_data, int[][] dom
             for r < len(ids) {
                 if ids[r] == id {
                     if b == use_block && i >= use_position { return "forward MIR operand" }
-                    if dominance[b][use_block] == 0 { return "nondominating MIR operand" }
+                    if b == use_block { return "" }
+                    if dominance[b][use_block] == 0 { return "nondominating MIR operand id=" + amd64_integer(id) + " def_block=" + amd64_integer(b) + " use_block=" + amd64_integer(use_block) }
                     return ""
                 }
                 r = r + 1

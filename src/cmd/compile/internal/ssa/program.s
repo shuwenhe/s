@@ -289,6 +289,7 @@ func ssa_value_use_error(function_ssa_function f, int[][] dominance, int id, int
     if defining == use_block && ssa_value_index(f.blocks[defining].values, id) >= use_position {
         return "forward operand: " + f.symbol
     }
+    if defining == use_block { return "" }
     if dominance[defining][use_block] == 0 { return "nondominating operand: " + f.symbol }
     return ""
 }

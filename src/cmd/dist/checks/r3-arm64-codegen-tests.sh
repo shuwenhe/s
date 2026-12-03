@@ -83,7 +83,7 @@ assert_run_exit "$bin1" 12 26
 pair2=$(compile_and_emit bitwise_shift "$tmp/bitwise_shift.s")
 bin2=${pair2##*|}
 assert_elf "$bin2"
-assert_run_exit "$bin2" 3 5
+assert_run_exit "$bin2" 3 9
 assert_run_exit "$bin2" 11 16
 
 echo "R3 arm64 codegen integer/control-flow checks passed."

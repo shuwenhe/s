@@ -260,6 +260,10 @@ func run_semantic_suite(string fixtures_root) int {
     if !has_code(move_after_move_diags, "e3059") {
         return 1
     }
+    nested_scope_ok := "package demo.scope\nstruct Box: {\n  int n\n}\nfunc main() int {\n  records := Box[]()\n  i := 0\n  while i < len(records) {\n    record := records[i]\n    j := 0\n    while j < len(records) {\n      value := record\n      value.n\n      j = j + 1\n    }\n    i = i + 1\n  }\n  0\n}"
+    if compile.internal.semantic.check_text(nested_scope_ok) != 0 {
+        return 1
+    }
     shared_borrow_ok := "package demo.borrow\nfunc read_pair(&int left, &int right) int {\n  left\n}\nfunc main() {\n  value := 1\n  read_pair(&value, &value)\n  value\n}"
     if compile.internal.semantic.check_text(shared_borrow_ok) != 0 {
         return 1

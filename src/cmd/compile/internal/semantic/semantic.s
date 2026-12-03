@@ -20,6 +20,7 @@ struct semantic_scope {
 struct type_binding {
     bool constant
     option[expr] constant_value
+    bool parameter
     string name
     string type_name
 }
@@ -336,18 +337,13 @@ func borrow_state_push(borrow_record[] state, string name, bool mutable) {
 }
 
 func borrow_state_clear(borrow_record[] state) {
-    kept := borrow_record[]()
     i := 0
     for i < std.prelude.len(state) {
-        if state[i].moved {
-            kept.push(state[i])
+        if !state[i].moved {
+            state[i].name = ""
+            state[i].mutable = false
+            state[i].copyable = true
         }
-        i = i + 1
-    }
-    // Seed compatibility: vectors are rebuilt by the caller's ownership pass.
-    i = 0
-    for i < std.prelude.len(kept) {
-        state.push(kept[i])
         i = i + 1
     }
 }
@@ -355,7 +351,7 @@ func borrow_state_clear(borrow_record[] state) {
 func borrow_state_has_conflict(borrow_record[] state, string name, bool mutable) bool {
     i := 0
     for i < std.prelude.len(state) {
-        if borrow_places_overlap(state[i].name, name) {
+        if !state[i].copyable && !state[i].moved && borrow_places_overlap(state[i].name, name) {
             if mutable || state[i].mutable {
                 return true
             }
@@ -391,13 +387,14 @@ func borrow_type_is_copy(string type_name) bool {
 }
 
 func borrow_state_mark_move(borrow_record[] state, string name, string type_name) {
-    index := borrow_state_find(state, name)
     copyable := borrow_type_is_copy(type_name)
+    if copyable { return }
+    index := borrow_state_find(state, name)
     if index < 0 {
         state.push(borrow_record {
-            name: name, mutable: false, moved: !copyable, copyable: copyable,
+            name: name, mutable: false, moved: true, copyable: false,
         })
-    } else if !state[index].copyable {
+    } else {
         state[index].moved = true
     }
 }
@@ -1575,7 +1572,7 @@ func check_receiver_method(receiver_method_decl method_decl, function_binding[] 
     for i < std.prelude.len(method.sig.params) {
         param := method.sig.params[i]
         env.push(type_binding {
-            name: param.name, type_name canonical_type_in_package(param.type_name, package_name, method.sig.generics, declarations),
+            name: param.name, parameter true, type_name canonical_type_in_package(param.type_name, package_name, method.sig.generics, declarations),
         })
         i = i + 1
     }
@@ -1622,7 +1619,7 @@ func check_function(function_decl function_decl, function_binding[] functions, t
     for i < std.prelude.len(function_decl.sig.params) {
         param := function_decl.sig.params[i]
         env.push(type_binding {
-            name: param.name, type_name canonical_type_in_package(param.type_name, package_name, function_decl.sig.generics, declarations),
+            name: param.name, parameter true, type_name canonical_type_in_package(param.type_name, package_name, function_decl.sig.generics, declarations),
         })
         ;
         i = i + 1
@@ -1779,7 +1776,7 @@ func check_stmt_with_env_in_scope(stmt statement, type_binding[] env, borrow_rec
                 name: value.name, type_name binding_type,
             })
             switch value.value {
-                expr.name(name_value) : errors = errors + check_move_value(name_value.name, rhs.type_name, borrow_state, source, diagnostics),
+                expr.name(name_value) : if !lookup_name_parameter(env, name_value.name) { errors = errors + check_move_value(name_value.name, rhs.type_name, borrow_state, source, diagnostics) },
                 _ : (),
             }
             return stmt_check_result { errors: errors, env: updated_env }
@@ -1818,7 +1815,7 @@ func check_stmt_in_scope(stmt stmt, type_binding[] env, borrow_record[] borrow_s
                 return errors + add_error(source, diagnostics, "e3003", "assignment type mismatch", value.name)
             }
             switch value.value {
-                expr.name(name_value) : errors = errors + check_move_value(name_value.name, rhs.type_name, borrow_state, source, diagnostics),
+                expr.name(name_value) : if !lookup_name_parameter(env, name_value.name) { errors = errors + check_move_value(name_value.name, rhs.type_name, borrow_state, source, diagnostics) },
                 _ : (),
             }
             errors
@@ -1873,11 +1870,11 @@ func check_stmt_in_scope(stmt stmt, type_binding[] env, borrow_record[] borrow_s
                     if expected_return == "()" && !types_compatible(expected_return, expr_result.type_name) {
                         return expr_result.errors + add_error(source, diagnostics, "e3007", "unexpected return value", "return")
                     }
-                    if !types_compatible(expected_return, expr_result.type_name) {
-                        return expr_result.errors + add_error(source, diagnostics, "e3008", "return type mismatch", "return")
+                    if !is_unknown(expr_result.type_name) && !types_compatible(expected_return, expr_result.type_name) {
+                        return expr_result.errors + add_error(source, diagnostics, "e3008", "return type mismatch (expected=" + expected_return + ", actual=" + expr_result.type_name + ")", "return")
                     }
                     switch expr {
-                        expr.name(name_value) : expr_result.errors = expr_result.errors + check_move_value(name_value.name, expr_result.type_name, borrow_state, source, diagnostics),
+                        expr.name(name_value) : if !lookup_name_parameter(env, name_value.name) { expr_result.errors = expr_result.errors + check_move_value(name_value.name, expr_result.type_name, borrow_state, source, diagnostics) },
                         _ : (),
                     }
                     expr_result.errors
@@ -2166,21 +2163,42 @@ func infer_expr_in_scope(expr expr, type_binding[] env, borrow_record[] borrow_s
         expr.member(value) : {
             enum_path := qualified_expr_path(expr)
             root_type := lookup_name_type(env, extract_module_root(enum_path))
-            if (is_unknown(root_type) || root_type == "module") && canonical_enum_index(qualified_package_part(enum_path), declarations) >= 0 {
-                owner := canonical_type_in_package(qualified_package_part(enum_path), scope.package_path, scope.generic_names, declarations)
-                enum_path = owner + "." + qualified_decl_part(enum_path)
-                return canonical_enum_constructor(enum_path, string[](), expected_return, declarations, source, diagnostics)
+            target_binding_type := "unknown"
+            switch value.target.value {
+                expr.name(target_name) : target_binding_type = lookup_name_type(env, target_name.name),
+                _ : (),
+            }
+            enum_owner_index := canonical_enum_index(qualified_package_part(enum_path), declarations)
+            if is_unknown(target_binding_type) && (is_unknown(root_type) || root_type == "module") && enum_owner_index >= 0 {
+                enum_owner := declarations[enum_owner_index]
+                if canonical_enum_variant_index(enum_owner, value.member) >= 0 {
+                    owner := canonical_type_in_package(qualified_package_part(enum_path), scope.package_path, scope.generic_names, declarations)
+                    enum_path = owner + "." + qualified_decl_part(enum_path)
+                    return canonical_enum_constructor(enum_path, string[](), expected_return, declarations, source, diagnostics)
+                }
             }
             if is_unknown(root_type) || root_type == "module" {
                 constant_type := lookup_name_type(env, enum_path)
                 if !is_unknown(constant_type) { return ok_type(constant_type) }
             }
             target := infer_expr_in_scope(value.target.value, env, borrow_state, expected_return, functions, traits, source, diagnostics, declarations, scope)
+            if is_unknown(target.type_name) {
+                switch value.target.value {
+                    expr.name(target_name) : {
+                        bound_type := lookup_name_type(env, target_name.name)
+                        if !is_unknown(bound_type) { target.type_name = bound_type }
+                    },
+                    _ : (),
+                }
+            }
+            if target.type_name == "module" {
+                return check_result { type_name: "module", errors: target.errors }
+            }
             field_type := canonical_record_field_type(target.type_name, value.member, declarations)
             if field_type == "" { field_type = compile.internal.prelude.lookup_builtin_field_type(target.type_name, value.member) }
             if field_type == "" {
                 return check_result {
-                    type_name: "unknown", errors target.errors + add_error(source, diagnostics, "e3011", "unknown member", value.member),
+                    type_name: "unknown", errors target.errors + add_error(source, diagnostics, "e3011", "unknown member (target=" + target.type_name + ", member=" + value.member + ")", value.member),
                 }
             }
             check_result {
@@ -2189,6 +2207,15 @@ func infer_expr_in_scope(expr expr, type_binding[] env, borrow_record[] borrow_s
         }
         expr.index(value) : {
             target := infer_expr_in_scope(value.target.value, env, borrow_state, expected_return, functions, traits, source, diagnostics, declarations, scope)
+            if is_unknown(target.type_name) {
+                switch value.target.value {
+                    expr.name(target_name) : {
+                        bound_type := lookup_name_type(env, target_name.name)
+                        if !is_unknown(bound_type) { target.type_name = bound_type }
+                    },
+                    _ : (),
+                }
+            }
             index := infer_expr_in_scope(value.index.value, env, borrow_state, expected_return, functions, traits, source, diagnostics, declarations, scope)
             errors := target.errors + index.errors
             element := canonical_array_element(target.type_name)
@@ -2244,7 +2271,24 @@ func infer_expr_in_scope(expr expr, type_binding[] env, borrow_record[] borrow_s
                 switch value.args[loop_var_2] {
                     expr.name(name_value): {
                         builtin := qualified_expr_path(value.callee.value)
-                        if builtin != "len" && !(builtin == "append" && loop_var_2 == 0) { errors = errors + check_move_value(name_value.name, arg_result.type_name, borrow_state, source, diagnostics) }
+                        is_array_arg := canonical_array_element(arg_result.type_name) != ""
+                        is_shared_arg := arg_result.type_name == "string" || arg_result.type_name == "compile.internal.function_ssa_function" || is_array_arg
+                        borrowed_param := false
+                        switch value.callee.value {
+                            expr.name(callee_name) : {
+                                candidates := lookup_functions_in_scope(functions, callee_name.name, scope.package_path)
+                                ci := 0
+                                for ci < len(candidates) {
+                                    if loop_var_2 < len(candidates[ci].param_types) {
+                                        if semantic_starts_with(candidates[ci].param_types[loop_var_2], "&") { borrowed_param = true }
+                                    }
+                                    ci = ci + 1
+                                }
+                            },
+                            _ : (),
+                        }
+                        read_only_helper := qualified_decl_part(builtin) == "ssa_function_external"
+                        if builtin != "len" && builtin != "append" && !lookup_name_parameter(env, name_value.name) && !is_shared_arg && !borrowed_param && !read_only_helper { errors = errors + check_move_value(name_value.name, arg_result.type_name, borrow_state, source, diagnostics) }
                     }
                     _ : (),
                 }
@@ -2379,6 +2423,15 @@ func infer_expr_in_scope(expr expr, type_binding[] env, borrow_record[] borrow_s
                     }
                 }
                 expr.name(callee_name) : {
+                    constructor_type := canonical_type_in_package(callee_name.name, scope.package_path, scope.generic_names, declarations)
+                    if canonical_array_element(constructor_type) != "" {
+                        if len(arg_types) != 0 {
+                            return check_result {
+                                type_name: "unknown", errors errors + add_error(source, diagnostics, "e3121", "array constructor expects no values", callee_name.name),
+                            }
+                        }
+                        return check_result { type_name: constructor_type, errors: errors }
+                    }
                     if callee_name.name == "len" {
                         if len(arg_types) != 1 { return check_result { type_name: "unknown", errors: errors + add_error(source, diagnostics, "e3120", "len expects one array or string", "len") } }
                         if arg_types[0] != "string" && canonical_array_element(arg_types[0]) == "" { errors = errors + add_error(source, diagnostics, "e3120", "len expects one array or string", "len") }
@@ -2435,7 +2488,7 @@ func infer_expr_in_scope(expr expr, type_binding[] env, borrow_record[] borrow_s
                         }
                         inner := infer_expr_in_scope(value.args[0], env, borrow_state, expected_return, functions, traits, source, diagnostics, declarations, scope)
                         switch value.args[0] {
-                            expr.name(name_value) : errors = errors + check_move_value(name_value.name, inner.type_name, borrow_state, source, diagnostics),
+                            expr.name(name_value) : if !lookup_name_parameter(env, name_value.name) { errors = errors + check_move_value(name_value.name, inner.type_name, borrow_state, source, diagnostics) },
                             _ : (),
                         }
                         return check_result {
@@ -2455,7 +2508,7 @@ func infer_expr_in_scope(expr expr, type_binding[] env, borrow_record[] borrow_s
                             }
                         }
                             switch value.args[0] {
-                            expr.name(name_value) : errors = errors + check_move_value(name_value.name, owned.type_name, borrow_state, source, diagnostics),
+                            expr.name(name_value) : if !lookup_name_parameter(env, name_value.name) { errors = errors + check_move_value(name_value.name, owned.type_name, borrow_state, source, diagnostics) },
                             _ : (),
                         }
                         return check_result {
@@ -2573,7 +2626,8 @@ func infer_expr_in_scope(expr expr, type_binding[] env, borrow_record[] borrow_s
             body_borrows := borrow_state_clone(borrow_state)
             loop_scope := scope
             loop_scope.loop_depth = loop_scope.loop_depth + 1
-            body_result := infer_block_expr_in_scope(value.body, env, body_borrows, expected_return, functions, traits, source, diagnostics, declarations, loop_scope)
+            loop_env := clone_env(env)
+            body_result := infer_block_expr_in_scope(value.body, loop_env, body_borrows, expected_return, functions, traits, source, diagnostics, declarations, loop_scope)
             borrow_state_merge_moves(borrow_state, body_borrows)
             errors := cond.errors + body_result.errors
             if !types_compatible("bool", cond.type_name) {
@@ -3745,6 +3799,17 @@ func lookup_name_type(type_binding[] env, string name) string {
         }
     }
     "unknown"
+}
+
+func lookup_name_parameter(type_binding[] env, string name) bool {
+    i := std.prelude.len(env)
+    for i > 0 {
+        i = i - 1
+        if env[i].name == name {
+            return env[i].parameter
+        }
+    }
+    false
 }
 
 func ok_type(string type_name) check_result {
