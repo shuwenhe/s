@@ -513,6 +513,7 @@ selfhost-canonical-production-check: compiler selfhost-canonical-parser-check
 	@bash test/native-bootstrap-diagnostic/canonical_enum_mir_check.sh
 	@bash test/native-bootstrap-diagnostic/canonical_borrow_lifetime_check.sh
 	@bash test/native-bootstrap-diagnostic/canonical_enum_resolution_check.sh
+	@bash test/native-bootstrap-diagnostic/canonical_member_result_check.sh
 	@bash test/native-bootstrap-diagnostic/canonical_aggregate_mir_check.sh
 	@bash test/native-bootstrap-diagnostic/canonical_cfg_mir_check.sh
 	@bash test/native-bootstrap-diagnostic/canonical_bitwise_mir_check.sh

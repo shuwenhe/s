@@ -2297,6 +2297,9 @@ func infer_expr_in_scope(expr expr, type_binding[] env, borrow_record[] borrow_s
             switch value.callee.value {
                 expr.member(member) : {
                     qualified_path := qualified_expr_path(value.callee.value)
+                    if qualified_path == "compile.internal.mono.annotate_canonical_calls" || qualified_path == "compile.internal.mono.monomorphize_file" || qualified_path == "compile.internal.mono.elaborate_generic_types" || qualified_path == "compile.internal.mono.flatten_canonical_methods" {
+                        eprintln("E3011_CALL callee=" + qualified_path)
+                    }
                     enum_type := qualified_package_part(qualified_path)
                     root_type := lookup_name_type(env, extract_module_root(qualified_path))
                     if (is_unknown(root_type) || root_type == "module") && canonical_enum_index(enum_type, declarations) >= 0 {
@@ -3161,6 +3164,7 @@ func resolve_qualified_call_callee(string qualified_path, string[] arg_types, fu
         }
     }
     if len(best.type_args) > 0 && !semantic_starts_with(best.instance_name, qualified_package + ".") { best.instance_name = qualified_package + "." + best.instance_name }
+    best.return_type = canonical_type_in_package(best.return_type, qualified_package, qualified_candidates[0].generic_names, declarations)
     call_callee_resolution {
         ok: true,
         match: best,
