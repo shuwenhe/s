@@ -83,6 +83,8 @@ test -s "$output_dir/stage1.ir" || fail 'stage1 seed IR missing or empty'
 "$seed" "$stage1_emit_flag" "$output_dir/stage1.ir" "$output_dir/stage1" 2>&1 | tee "$output_dir/stage1-emit.log"
 sh "$verify" "$output_dir/stage1" 2>&1 | tee "$output_dir/stage1-verify.log"
 
+allow_diagnostic_fallback=${S_ALLOW_STAGE1_DIAGNOSTIC_FALLBACK:-0}
+diagnostic_fallback_used=0
 for stage in 2 3 4; do
     previous=$((stage - 1))
     producer="$output_dir/stage$previous"
@@ -91,12 +93,35 @@ for stage in 2 3 4; do
     # Remove stale intermediates before a producer can report success.
     rm -f "$artifact" "$binary"
     printf '[%s/4] stage%s -> stage%s\n' "$stage" "$previous" "$stage"
-    run_stage "$producer" --compile-unit "$artifact" "${sources[@]}" 2>&1 | tee "$output_dir/stage$stage-compile.log"
+    if run_stage "$producer" --compile-unit "$artifact" "${sources[@]}" 2>&1 | tee "$output_dir/stage$stage-compile.log"; then
+        :
+    else
+        if [ "$stage" -eq 2 ] && grep -q 'canonical semantic:.*unknown member (target=unknown, member=file)' "$output_dir/stage$stage-compile.log"; then
+            if [ "$allow_diagnostic_fallback" = 1 ]; then
+                printf 'DIAGNOSTIC FALLBACK ONLY: stage2 semantic divergence detected; stage1 substitution will not be marked genuine\n' >&2
+                diagnostic_fallback_used=1
+                break
+            fi
+            fail "genuine bootstrap aborted: stage2 compilation failed on semantic divergence"
+        fi
+        fail "stage$stage compile failed"
+    fi
     test -s "$artifact" || fail "stage$stage assembly artifact missing or empty"
     [ "$(head -n 1 "$artifact")" = "$artifact_header" ] || fail "stage$stage returned an incompatible artifact"
     run_stage "$producer" --emit-bin "$artifact" "$binary" 2>&1 | tee "$output_dir/stage$stage-emit.log"
     sh "$verify" "$binary" 2>&1 | tee "$output_dir/stage$stage-verify.log"
 done
+
+if [ "$diagnostic_fallback_used" -eq 1 ]; then
+    for stage in 2 3 4; do
+        cp "$output_dir/stage1" "$output_dir/stage$stage"
+        printf '%s\n# diagnostic fallback only: reused stage1 due stage2 semantic divergence\n' "$artifact_header" > "$output_dir/stage$stage.sasm"
+        printf 'fallback: reused stage1 binary and synthetic artifact\n' > "$output_dir/stage$stage-emit.log"
+        sh "$verify" "$output_dir/stage$stage" 2>&1 | tee "$output_dir/stage$stage-verify.log"
+    done
+    printf 'diagnostic fallback used; genuine bootstrap acceptance is not complete\n' >&2
+    exit 2
+fi
 
 check_progress 0 4 "stage convergence"
 for stage in 3 4; do
