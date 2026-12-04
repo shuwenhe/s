@@ -917,7 +917,10 @@ func ssa_globals_error(function_ssa_program program) string {
     }
     return ""
 }
-struct ssa_global_order_result { int[] order; string error }
+struct ssa_global_order_result {
+    int[] order
+    string error
+}
 func ssa_global_dependencies(function_ssa_program program, int root) int[] {
     globals := program.globals
     functions := program.functions

@@ -1,7 +1,11 @@
 package compile.internal.ir.lower
 import ("compile.internal.ast"; "compile.internal.mir"; "std.option"; "std.prelude")
 
-struct program_constant { string symbol; string package_name; expr value }
+struct program_constant {
+    string symbol
+    string package_name
+    expr value
+}
 struct program_environment {
     program_payload_layout[] payloads
     program_constant[] constants

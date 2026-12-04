@@ -47,7 +47,7 @@ struct mono_function_summary {
 
 struct monomorphize_file_result {
     string error
-    file source_file
+    source_file file
     mono_cache cache
     int invariant_errors
     m1_identity_verification m1_gate

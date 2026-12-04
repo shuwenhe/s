@@ -984,7 +984,10 @@ func mir_program_globals_error(mir_program_global[] globals, mir_program_functio
     }
     return ""
 }
-struct mir_program_global_order_result { int[] order; string error }
+struct mir_program_global_order_result {
+    int[] order
+    string error
+}
 func mir_program_global_dependencies(mir_program_global[] globals, mir_program_function[] functions, int root) int[] {
     dependencies := int[]()
     g := 0

@@ -23,7 +23,11 @@ struct program_pattern_result {
     expr[] values
     string error
 }
-struct program_switch_exit { int block; int result; int[] bindings }
+struct program_switch_exit {
+    int block
+    int result
+    int[] bindings
+}
 
 func program_collect_payloads(source_file source) program_payload_layout[] {
     output := program_payload_layout[]()

@@ -19,9 +19,22 @@ struct program_store_step {
     string value_type
 }
 
-struct program_continue_edge { int target; int block; int[] values }
-struct program_break_edge { int target; int block; int[] values }
-struct program_borrow_writeback { string root; program_store_step[] steps; int reference; string type_name }
+struct program_continue_edge {
+    int target
+    int block
+    int[] values
+}
+struct program_break_edge {
+    int target
+    int block
+    int[] values
+}
+struct program_borrow_writeback {
+    string root
+    program_store_step[] steps
+    int reference
+    string type_name
+}
 
 struct program_lower_state {
     bool in_loop

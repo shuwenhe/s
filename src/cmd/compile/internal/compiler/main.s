@@ -551,10 +551,14 @@ func handle_compile_unit(string[] args) int {
     checked := compile.internal.semantic.check_source_file_for_compile(parsed, source)
     if identity_trace { eprintln("IDTRACE boundary=D.semantic errors=" + amd64_integer(len(checked.errors))) }
     if len(checked.errors) != 0 {
-        diagnostic := checked.errors[0]
-        anchor_suffix := ""
-        if diagnostic.anchor != "" { anchor_suffix = " [anchor=" + diagnostic.anchor + "]" }
-        eprintln("canonical semantic:" + amd64_integer(diagnostic.line) + ":" + amd64_integer(diagnostic.column) + ": " + diagnostic.code + ": " + diagnostic.message + anchor_suffix)
+        di := 0
+        while di < len(checked.errors) && di < 8 {
+            diagnostic := checked.errors[di]
+            anchor_suffix := ""
+            if diagnostic.anchor != "" { anchor_suffix = " [anchor=" + diagnostic.anchor + "]" }
+            eprintln("canonical semantic:" + amd64_integer(diagnostic.line) + ":" + amd64_integer(diagnostic.column) + ": " + diagnostic.code + ": " + diagnostic.message + anchor_suffix)
+            di = di + 1
+        }
         return 1
     }
     annotated := compile.internal.mono.annotate_canonical_calls(parsed, checked, source)

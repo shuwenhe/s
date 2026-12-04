@@ -5,7 +5,10 @@ extern "intrinsic" func runtime_env_get(string key, string fallback) string
 
 // Checking validates the program; this pass records the same resolver decisions
 // on an explicitly reconstructed AST. No local checker mutation is relied on.
-struct canonical_annotation_result { source_file file; string error }
+struct canonical_annotation_result {
+    source_file file
+    string error
+}
 struct ca_metadata {
     compile.internal.semantic.function_binding[] functions
     compile.internal.semantic.trait_binding[] traits
@@ -21,9 +24,20 @@ struct ca_context {
     bool discard_result
     int loop_depth
 }
-struct ca_expr_result { compile.internal.ast.expr value; string type_name; string error }
-struct ca_block_result { compile.internal.ast.block_expr value; string error }
-struct ca_stmt_result { compile.internal.ast.stmt value; compile.internal.semantic.type_binding[] env; string error }
+struct ca_expr_result {
+    compile.internal.ast.expr value
+    string type_name
+    string error
+}
+struct ca_block_result {
+    compile.internal.ast.block_expr value
+    string error
+}
+struct ca_stmt_result {
+    compile.internal.ast.stmt value
+    compile.internal.semantic.type_binding[] env
+    string error
+}
 
 func ca_infer(compile.internal.ast.expr value, ca_context ctx, bool discard_result, ca_metadata metadata) compile.internal.semantic.check_result {
     // Extract the small scope independently so constructing it does not make

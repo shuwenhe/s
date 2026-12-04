@@ -3,11 +3,31 @@ import ("compile.internal.ast"; "compile.internal.typesys"; "std.option"; "std.p
 
 // A concrete type is keyed by its declaration index and its canonical arguments.
 // Packages stay parallel to items throughout elaboration.
-struct type_elaboration_result { source_file file; string error }
-struct te_request { string type_name; string pkg }
-struct te_alias { string pkg; string original; string concrete }
-struct te_instance { int declaration; string original; string concrete; string pkg; string[] args }
-struct te_type_result { string text; te_request[] requests; string error }
+struct type_elaboration_result {
+    source_file file
+    string error
+}
+struct te_request {
+    string type_name
+    string pkg
+}
+struct te_alias {
+    string pkg
+    string original
+    string concrete
+}
+struct te_instance {
+    int declaration
+    string original
+    string concrete
+    string pkg
+    string[] args
+}
+struct te_type_result {
+    string text
+    te_request[] requests
+    string error
+}
 
 func te_no_expr() option[expr] { option.none }
 func te_rewrite_type(string text, string[] keys, string[] values) string {
