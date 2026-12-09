@@ -26,6 +26,7 @@ func native_function(string symbol, string[] parameters, function_ssa_value[] va
     return function_ssa_function {
         symbol: symbol, parameter_types: parameters, result_types: results,
         blocks: blocks, entry_block: 41, exit_block: 41,
+        external_library: "", external_symbol: "", calling_convention: "",
     }
 }
 
@@ -65,7 +66,7 @@ func main() int {
     unused = native_append(unused, native_value(999999999999, "const_int", int[](), -7, 0))
     functions.push(native_function("uncalled.main", string[](), unused, 999999999999))
     calls := function_ssa_call[]()
-    calls.push(function_ssa_call { caller: entry_symbol, callee: target_symbol, block_id: 41, value_id: 23 })
+    calls.push(function_ssa_call { caller: entry_symbol, callee: target_symbol, block_id: 41, value_id: 23 , external: false, external_library: "", external_symbol: "", calling_convention: "" })
     if mode == "min" || mode == "max" {
         literal = -9223372036854775807 - 1
         if mode == "max" { literal = 9223372036854775807 }
@@ -156,7 +157,7 @@ func main() int {
         last = native_append(last, native_value(1, "param", int[](), 0, 1))
         last = native_append(last, native_value(2, "mul", int[]{0, 1}, 0, 0))
         functions.push(native_function("last", string[]{"int", "int"}, last, 2))
-        calls.push(function_ssa_call { caller: target_symbol, callee: "last", block_id: 41, value_id: 300 })
+        calls.push(function_ssa_call { caller: target_symbol, callee: "last", block_id: 41, value_id: 300 , external: false, external_library: "", external_symbol: "", calling_convention: "" })
     }
     if mode == "void" || mode == "void_call" || mode == "zero" {
         values = function_ssa_value[]()
@@ -166,7 +167,7 @@ func main() int {
             value.type_name = "void"
             values.push(value)
             functions[1] = native_function(target_symbol, string[](), function_ssa_value[](), -1)
-            calls.push(function_ssa_call { caller: entry_symbol, callee: target_symbol, block_id: 41, value_id: 99 })
+            calls.push(function_ssa_call { caller: entry_symbol, callee: target_symbol, block_id: 41, value_id: 99 , external: false, external_library: "", external_symbol: "", calling_convention: "" })
         }
         if mode == "void" {
             functions[0] = native_function(entry_symbol, string[](), values, -1)

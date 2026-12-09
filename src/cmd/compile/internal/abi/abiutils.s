@@ -193,7 +193,8 @@ func abi_analyze_types(abi_config config, string[] params, string[] results) abi
     inparams := abi_param_assignment[]()
     i := 0
     for i < len(params) {
-        inparams = append(inparams, assign_param(state*, params[i], "", false))
+        item := params[i]
+        inparams = append(inparams, assign_param(state*, item, "", false))
         i = i + 1
     }
     stack_offset := align_to(state.stack_offset, reg_size())
@@ -202,7 +203,8 @@ func abi_analyze_types(abi_config config, string[] params, string[] results) abi
     outparams := abi_param_assignment[]()
     i = 0
     for i < len(results) {
-        outparams = append(outparams, assign_param(state*, results[i], "", true))
+        item := results[i]
+        outparams = append(outparams, assign_param(state*, item, "", true))
         i = i + 1
     }
     abi_param_result_info {

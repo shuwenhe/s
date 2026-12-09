@@ -1,7 +1,7 @@
 package function_ssa_test
 
 func instruction(string op, int id, int[] operands, int literal, string target) mir_program_instruction {
-    return mir_program_instruction {
+    return mir_program_instruction { field_names: string[]{},
         op: op, result_ids: int[]{id}, result_types: string[]{"int"},
         operands: operands, integer_value: literal, symbol: target,
     }
@@ -21,23 +21,23 @@ func main_fixture() mir_program_function {
     main_instructions.push(instruction("div", 11, int[]{10, 2}, 0, ""))
     main_instructions.push(instruction("mod", 12, int[]{11, 2}, 0, ""))
     main_instructions.push(instruction("call", 100, int[]{17, 12}, 0, "sample.helper"))
-    main_instructions.push(mir_program_instruction {
+    main_instructions.push(mir_program_instruction { field_names: string[]{},
         op: "call", result_ids: int[]{}, result_types: string[]{},
         operands: int[]{100}, integer_value: 0, symbol: "sample.sink",
     })
-    main_instructions.push(mir_program_instruction {
+    main_instructions.push(mir_program_instruction { field_names: string[]{},
         op: "call", result_ids: int[]{}, result_types: string[]{},
         operands: int[]{100}, integer_value: 0, symbol: "sample.sink",
     })
     // ID 1 is defined after the void calls and must still be reserved.
     main_instructions.push(instruction("copy", 1, int[]{100}, 0, ""))
     main_blocks := []mir_program_block{}
-    main_blocks.push(mir_program_block {
+    main_blocks.push(mir_program_block { successors: int[]{},
         id: 10, instructions: main_instructions, terminator: "return", return_values: int[]{1},
     })
     return mir_program_function {
         symbol: "sample.main", params: main_params, result_types: string[]{"int"},
-        blocks: main_blocks, external: false,
+        blocks: main_blocks, external: false, external_library: "", external_symbol: "", calling_convention: "",
     }
 }
 
@@ -49,12 +49,12 @@ func helper_fixture() mir_program_function {
     helper_instructions.push(instruction("add", 200, int[]{9223372036854775807, 0}, 0, ""))
     helper_instructions.push(instruction("copy", 300, int[]{200}, 0, ""))
     helper_blocks := []mir_program_block{}
-    helper_blocks.push(mir_program_block {
+    helper_blocks.push(mir_program_block { successors: int[]{},
         id: 77, instructions: helper_instructions, terminator: "return", return_values: int[]{300},
     })
     return mir_program_function {
         symbol: "sample.helper", params: helper_params, result_types: string[]{"int"},
-        blocks: helper_blocks, external: false,
+        blocks: helper_blocks, external: false, external_library: "", external_symbol: "", calling_convention: "",
     }
 }
 
@@ -62,12 +62,12 @@ func sink_fixture() mir_program_function {
     sink_params := []mir_program_parameter{}
     sink_params.push(mir_program_parameter { value_id: 8, name: "n", type_name: "int" })
     sink_blocks := []mir_program_block{}
-    sink_blocks.push(mir_program_block {
+    sink_blocks.push(mir_program_block { successors: int[]{},
         id: 3, instructions: mir_program_instruction[]{}, terminator: "return", return_values: int[]{},
     })
     return mir_program_function {
         symbol: "sample.sink", params: sink_params, result_types: string[]{},
-        blocks: sink_blocks, external: false,
+        blocks: sink_blocks, external: false, external_library: "", external_symbol: "", calling_convention: "",
     }
 }
 
@@ -212,7 +212,8 @@ func check_invalid_inputs() int {
     bool_params.push(mir_program_parameter { value_id: 8, name: "flag", type_name: "bool" })
     bool_unused.params = bool_params
     bool_module.functions[3] = bool_unused
-    if lower_function_mir_to_ssa(bool_module).error != "unsupported parameter type: sample.unused" { return 11 }
+    bool_result := lower_function_mir_to_ssa(bool_module)
+    if bool_result.error != "" || bool_result.program.functions[3].parameter_types[0] != "bool" { return 11 }
     return 0
 }
 

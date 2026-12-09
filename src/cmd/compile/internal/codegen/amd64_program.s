@@ -147,7 +147,10 @@ func amd64_emit_call_with_values(function_ssa_program program, function_ssa_func
         a = a + 1
     }
     target := amd64_call_target(program, function_data.symbol, value.block_id, value.id)
-    text = text + "  call " + amd64_function_name(target) + "\n"
+    external := ssa_function_external(program.functions[target])
+    if external { text = text + "  call " + program.functions[target].external_symbol + "@PLT\n" }
+    else { text = text + "  call " + amd64_function_name(target) + "\n" }
+    if external && value.type_name != "void" { text = text + "  movslq %eax, %rax\n" }
     cleanup := (stack_count + padding) * 8
     if cleanup > 0 { text = text + "  addq $" + amd64_integer(cleanup) + ", %rsp\n" }
     if value.type_name != "void" { text = text + "  movq %rax, " + amd64_slot(values, value.id) + "\n" }
@@ -342,6 +345,7 @@ func amd64_emit_blocks_range(function_ssa_program program, int index, function_s
 
 func amd64_emit_function(function_ssa_program program, int index) string {
     function_data := program.functions[index]
+    if ssa_function_external(function_data) { return "" }
     values := amd64_function_values(function_data)
     name := amd64_function_name(index)
     frame_size := ((len(values) * 16 + 15) / 16) * 16
@@ -375,12 +379,36 @@ func amd64_emit_functions_range(function_ssa_program program, int start, int end
     return left + right
 }
 
+// Initial C ABI subset: signed C int arguments/results only; no pointers or floats.
+func amd64_external_error(function_ssa_function f) string {
+    if f.calling_convention != "c" || (f.external_library != "c" && f.external_library != "libc") { return "amd64: unsupported external calling convention: " + f.symbol }
+    name := f.external_symbol
+    if len(name) == 0 { return "amd64: empty external symbol: " + f.symbol }
+    i := 0
+    for i < len(name) {
+        ch := __host_byte_at(name, i)
+        letter := (ch >= 65 && ch <= 90) || (ch >= 97 && ch <= 122) || ch == 95
+        if !letter && !(i > 0 && ch >= 48 && ch <= 57) { return "amd64: invalid external symbol: " + f.symbol }
+        i = i + 1
+    }
+    i = 0
+    for i < len(f.parameter_types) {
+        if f.parameter_types[i] != "int" { return "amd64: unsupported external parameter: " + f.symbol }
+        i = i + 1
+    }
+    if len(f.result_types) > 1 || (len(f.result_types) == 1 && f.result_types[0] != "int") { return "amd64: unsupported external result: " + f.symbol }
+    return ""
+}
+
 func emit_function_ssa_amd64(function_ssa_program program) amd64_program_result {
     error := amd64_validate_program(program)
     if error != "" { return amd64_fail(error) }
     f := 0
     for f < len(program.functions) {
-        if ssa_function_external(program.functions[f]) { return amd64_fail("unresolved external function: " + program.functions[f].symbol) }
+        if ssa_function_external(program.functions[f]) {
+            external_error := amd64_external_error(program.functions[f])
+            if external_error != "" { return amd64_fail(external_error) }
+        }
         f = f + 1
     }
     text := ".text\n" + amd64_emit_functions_range(program, 0, len(program.functions))

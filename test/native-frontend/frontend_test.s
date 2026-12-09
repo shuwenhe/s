@@ -128,7 +128,7 @@ func check_native_frontend(string source) int {
         "package bad func main() int { int x = 2 }",
         "package bad func main() int { return 1; x := 2 }",
         "package bad func main() int { return 1 } /* unfinished"
-    ]
+    ];
     i = 0
     for i < len(rejected) {
         invalid := native_source_to_mir(rejected[i])

@@ -3,9 +3,12 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 work=$(mktemp -d /tmp/s-native-frontend.XXXXXX)
 printf 'Native frontend artifacts=%s\n' "$work"
-sources=("$root/src/cmd/compile/internal/compiler/frontend_core.s"
+sources=("$root/src/prelude/prelude.s"
+         "$root/src/cmd/compile/internal/compiler/frontend_core.s"
          "$root/src/cmd/compile/internal/compiler/frontend.s"
-         "$root/src/cmd/compile/internal/mir/program.s")
+         "$root/src/cmd/compile/internal/compiler/frontend_stages.s"
+         "$root/src/cmd/compile/internal/mir/program.s"
+         "$root/src/cmd/compile/internal/mir/program_enum.s")
 if [[ -f "$root/src/cmd/compile/internal/compiler/native_frontend.s" ]]; then
     sources+=("$root/src/cmd/compile/internal/compiler/native_frontend.s")
 fi

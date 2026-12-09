@@ -24,7 +24,7 @@ func test_functions3(mir_program_function a, mir_program_function b, mir_program
 }
 
 func test_instruction(string op, int id, int[] operands, int literal, string callee) mir_program_instruction {
-    return mir_program_instruction {
+    return mir_program_instruction { field_names: string[]{},
         op: op, result_ids: test_ids1(id), result_types: test_types1("int"),
         operands: operands, integer_value: literal, symbol: callee,
     }
@@ -37,11 +37,11 @@ func test_add(string symbol, string op) mir_program_function {
     values := []mir_program_instruction{}
     values.push(test_instruction(op, 2, test_ids2(0, 1), 0, ""))
     blocks := []mir_program_block{}
-    blocks.push(mir_program_block {
+    blocks.push(mir_program_block { successors: int[]{},
         id: 0, instructions: values, terminator: "return", return_values: test_ids1(2),
     })
     return mir_program_function {
-        symbol: symbol, params: params, result_types: test_types1("int"), blocks: blocks, external: false,
+        symbol: symbol, params: params, result_types: test_types1("int"), blocks: blocks, external: false, external_library: "", external_symbol: "", calling_convention: "",
     }
 }
 
@@ -51,12 +51,12 @@ func test_main(string callee, int second_id) mir_program_function {
     values.push(test_instruction("const_int", second_id, int[]{}, 4, ""))
     values.push(test_instruction("call", 2, test_ids2(0, 1), 0, callee))
     blocks := []mir_program_block{}
-    blocks.push(mir_program_block {
+    blocks.push(mir_program_block { successors: int[]{},
         id: 0, instructions: values, terminator: "return", return_values: test_ids1(2),
     })
     return mir_program_function {
         symbol: "sample.main", params: mir_program_parameter[]{},
-        result_types: test_types1("int"), blocks: blocks, external: false,
+        result_types: test_types1("int"), blocks: blocks, external: false, external_library: "", external_symbol: "", calling_convention: "",
     }
 }
 
