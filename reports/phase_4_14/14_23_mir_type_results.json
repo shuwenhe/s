@@ -1,0 +1,1 @@
+{"status":"PENDING","detail":"MIR and SSA type acceptance were extended and i64/u32 return programs passed through native compilation; distinct MIR dumps and complete type preservation tests remain unexecuted."}

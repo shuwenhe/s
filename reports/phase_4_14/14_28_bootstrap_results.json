@@ -1,0 +1,1 @@
+{"status":"PENDING","detail":"Earlier bootstrap is running on a different, unmodified prototype copy; no bootstrap has been run on the Phase 4.14.3 implementation. Its completion would not validate this change.","earlier_log":"continuation_bootstrap.log"}

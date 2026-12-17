@@ -1,0 +1,1 @@
+{"status":"FAIL","command":"./bin/s build test/phase4143/labs/main.s -o /tmp/phase4143-labs","build_exit":1,"log":"14_3_labs_after.log","detail":"semantic analysis fails at result binding; no labs executable was run"}

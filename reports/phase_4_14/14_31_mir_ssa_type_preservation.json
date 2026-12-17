@@ -1,0 +1,1 @@
+{"status":"PENDING","detail":"Typed MIR and SSA verification accept and execute the real labs test using int_to_i64; complete actual MIR and SSA dumps and all four integer widths remain unverified.","dump_attempt":"14_4_mir_command.log","dump_attempt_exit":1}

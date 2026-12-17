@@ -1,0 +1,1 @@
+{"status":"PENDING","scope":"SQLite transaction and prepared statement tests","reason":"Pointer-safe S FFI and SQLite wrappers have not been implemented; no database test was run."}

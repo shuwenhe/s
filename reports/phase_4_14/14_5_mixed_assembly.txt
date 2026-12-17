@@ -1,0 +1,252 @@
+
+/tmp/phase4145-mixed:     file format elf64-x86-64
+
+
+Disassembly of section .plt:
+
+0000000000401000 <syscall@plt-0x10>:
+  401000:	ff 35 ea 1f 00 00    	push   0x1fea(%rip)        # 402ff0 <_GLOBAL_OFFSET_TABLE_+0x8>
+  401006:	ff 25 ec 1f 00 00    	jmp    *0x1fec(%rip)        # 402ff8 <_GLOBAL_OFFSET_TABLE_+0x10>
+  40100c:	0f 1f 40 00          	nopl   0x0(%rax)
+
+0000000000401010 <syscall@plt>:
+  401010:	ff 25 ea 1f 00 00    	jmp    *0x1fea(%rip)        # 403000 <syscall@GLIBC_2.2.5>
+  401016:	68 00 00 00 00       	push   $0x0
+  40101b:	e9 e0 ff ff ff       	jmp    401000 <syscall@plt-0x10>
+
+Disassembly of section .text:
+
+0000000000401020 <s_native_fn_2>:
+  401020:	55                   	push   %rbp
+  401021:	48 89 e5             	mov    %rsp,%rbp
+  401024:	48 81 ec 60 03 00 00 	sub    $0x360,%rsp
+  40102b:	eb 00                	jmp    40102d <s_native_fn_2+0xd>
+  40102d:	48 b8 09 00 00 00 00 	movabs $0x9,%rax
+  401034:	00 00 00 
+  401037:	48 89 45 f8          	mov    %rax,-0x8(%rbp)
+  40103b:	48 8b 45 f8          	mov    -0x8(%rbp),%rax
+  40103f:	48 89 45 f0          	mov    %rax,-0x10(%rbp)
+  401043:	48 b8 00 00 00 00 00 	movabs $0x0,%rax
+  40104a:	00 00 00 
+  40104d:	48 89 45 e8          	mov    %rax,-0x18(%rbp)
+  401051:	48 b8 00 10 00 00 00 	movabs $0x1000,%rax
+  401058:	00 00 00 
+  40105b:	48 89 45 e0          	mov    %rax,-0x20(%rbp)
+  40105f:	48 8b 45 e0          	mov    -0x20(%rbp),%rax
+  401063:	48 89 45 d8          	mov    %rax,-0x28(%rbp)
+  401067:	48 b8 03 00 00 00 00 	movabs $0x3,%rax
+  40106e:	00 00 00 
+  401071:	48 89 45 d0          	mov    %rax,-0x30(%rbp)
+  401075:	48 b8 22 00 00 00 00 	movabs $0x22,%rax
+  40107c:	00 00 00 
+  40107f:	48 89 45 c8          	mov    %rax,-0x38(%rbp)
+  401083:	48 b8 ff ff ff ff ff 	movabs $0xffffffffffffffff,%rax
+  40108a:	ff ff ff 
+  40108d:	48 89 45 c0          	mov    %rax,-0x40(%rbp)
+  401091:	48 b8 01 00 00 00 00 	movabs $0x1,%rax
+  401098:	00 00 00 
+  40109b:	48 89 45 b8          	mov    %rax,-0x48(%rbp)
+  40109f:	48 8b 45 c0          	mov    -0x40(%rbp),%rax
+  4010a3:	4c 8b 55 b8          	mov    -0x48(%rbp),%r10
+  4010a7:	49 0f af c2          	imul   %r10,%rax
+  4010ab:	48 89 45 b0          	mov    %rax,-0x50(%rbp)
+  4010af:	48 b8 01 00 00 00 00 	movabs $0x1,%rax
+  4010b6:	00 00 00 
+  4010b9:	48 89 45 a8          	mov    %rax,-0x58(%rbp)
+  4010bd:	48 8b 45 a8          	mov    -0x58(%rbp),%rax
+  4010c1:	48 89 45 a0          	mov    %rax,-0x60(%rbp)
+  4010c5:	48 83 ec 08          	sub    $0x8,%rsp
+  4010c9:	ff 75 a0             	push   -0x60(%rbp)
+  4010cc:	48 8b 7d f0          	mov    -0x10(%rbp),%rdi
+  4010d0:	48 8b 75 e8          	mov    -0x18(%rbp),%rsi
+  4010d4:	48 8b 55 d8          	mov    -0x28(%rbp),%rdx
+  4010d8:	48 8b 4d d0          	mov    -0x30(%rbp),%rcx
+  4010dc:	4c 8b 45 c8          	mov    -0x38(%rbp),%r8
+  4010e0:	4c 8b 4d b0          	mov    -0x50(%rbp),%r9
+  4010e4:	e8 27 ff ff ff       	call   401010 <syscall@plt>
+  4010e9:	48 83 c4 10          	add    $0x10,%rsp
+  4010ed:	48 89 45 98          	mov    %rax,-0x68(%rbp)
+  4010f1:	48 b8 ff ff ff ff ff 	movabs $0xffffffffffffffff,%rax
+  4010f8:	ff ff ff 
+  4010fb:	48 89 45 90          	mov    %rax,-0x70(%rbp)
+  4010ff:	48 b8 01 00 00 00 00 	movabs $0x1,%rax
+  401106:	00 00 00 
+  401109:	48 89 45 88          	mov    %rax,-0x78(%rbp)
+  40110d:	48 8b 45 90          	mov    -0x70(%rbp),%rax
+  401111:	4c 8b 55 88          	mov    -0x78(%rbp),%r10
+  401115:	49 0f af c2          	imul   %r10,%rax
+  401119:	48 89 45 80          	mov    %rax,-0x80(%rbp)
+  40111d:	48 8b 45 80          	mov    -0x80(%rbp),%rax
+  401121:	48 89 85 78 ff ff ff 	mov    %rax,-0x88(%rbp)
+  401128:	48 8b 45 98          	mov    -0x68(%rbp),%rax
+  40112c:	4c 8b 95 78 ff ff ff 	mov    -0x88(%rbp),%r10
+  401133:	4c 39 d0             	cmp    %r10,%rax
+  401136:	0f 95 c0             	setne  %al
+  401139:	48 0f b6 c0          	movzbq %al,%rax
+  40113d:	48 89 85 70 ff ff ff 	mov    %rax,-0x90(%rbp)
+  401144:	48 83 bd 70 ff ff ff 	cmpq   $0x0,-0x90(%rbp)
+  40114b:	00 
+  40114c:	74 02                	je     401150 <s_native_fn_2+0x130>
+  40114e:	eb 02                	jmp    401152 <s_native_fn_2+0x132>
+  401150:	eb 1a                	jmp    40116c <s_native_fn_2+0x14c>
+  401152:	48 b8 01 00 00 00 00 	movabs $0x1,%rax
+  401159:	00 00 00 
+  40115c:	48 89 85 68 ff ff ff 	mov    %rax,-0x98(%rbp)
+  401163:	48 8b 85 68 ff ff ff 	mov    -0x98(%rbp),%rax
+  40116a:	c9                   	leave
+  40116b:	c3                   	ret
+  40116c:	48 c7 85 60 ff ff ff 	movq   $0x0,-0xa0(%rbp)
+  401173:	00 00 00 00 
+  401177:	eb 00                	jmp    401179 <s_native_fn_2+0x159>
+  401179:	48 c7 85 58 ff ff ff 	movq   $0x0,-0xa8(%rbp)
+  401180:	00 00 00 00 
+  401184:	48 b8 09 00 00 00 00 	movabs $0x9,%rax
+  40118b:	00 00 00 
+  40118e:	48 89 85 50 ff ff ff 	mov    %rax,-0xb0(%rbp)
+  401195:	48 8b 85 50 ff ff ff 	mov    -0xb0(%rbp),%rax
+  40119c:	48 89 85 48 ff ff ff 	mov    %rax,-0xb8(%rbp)
+  4011a3:	48 b8 00 00 00 00 00 	movabs $0x0,%rax
+  4011aa:	00 00 00 
+  4011ad:	48 89 85 40 ff ff ff 	mov    %rax,-0xc0(%rbp)
+  4011b4:	48 b8 00 10 00 00 00 	movabs $0x1000,%rax
+  4011bb:	00 00 00 
+  4011be:	48 89 85 38 ff ff ff 	mov    %rax,-0xc8(%rbp)
+  4011c5:	48 8b 85 38 ff ff ff 	mov    -0xc8(%rbp),%rax
+  4011cc:	48 89 85 30 ff ff ff 	mov    %rax,-0xd0(%rbp)
+  4011d3:	48 b8 03 00 00 00 00 	movabs $0x3,%rax
+  4011da:	00 00 00 
+  4011dd:	48 89 85 28 ff ff ff 	mov    %rax,-0xd8(%rbp)
+  4011e4:	48 b8 22 00 00 00 00 	movabs $0x22,%rax
+  4011eb:	00 00 00 
+  4011ee:	48 89 85 20 ff ff ff 	mov    %rax,-0xe0(%rbp)
+  4011f5:	48 b8 ff ff ff ff ff 	movabs $0xffffffffffffffff,%rax
+  4011fc:	ff ff ff 
+  4011ff:	48 89 85 18 ff ff ff 	mov    %rax,-0xe8(%rbp)
+  401206:	48 b8 01 00 00 00 00 	movabs $0x1,%rax
+  40120d:	00 00 00 
+  401210:	48 89 85 10 ff ff ff 	mov    %rax,-0xf0(%rbp)
+  401217:	48 8b 85 18 ff ff ff 	mov    -0xe8(%rbp),%rax
+  40121e:	4c 8b 95 10 ff ff ff 	mov    -0xf0(%rbp),%r10
+  401225:	49 0f af c2          	imul   %r10,%rax
+  401229:	48 89 85 08 ff ff ff 	mov    %rax,-0xf8(%rbp)
+  401230:	48 b8 00 00 00 00 00 	movabs $0x0,%rax
+  401237:	00 00 00 
+  40123a:	48 89 85 00 ff ff ff 	mov    %rax,-0x100(%rbp)
+  401241:	48 8b 85 00 ff ff ff 	mov    -0x100(%rbp),%rax
+  401248:	48 89 85 f8 fe ff ff 	mov    %rax,-0x108(%rbp)
+  40124f:	48 83 ec 08          	sub    $0x8,%rsp
+  401253:	ff b5 f8 fe ff ff    	push   -0x108(%rbp)
+  401259:	48 8b bd 48 ff ff ff 	mov    -0xb8(%rbp),%rdi
+  401260:	48 8b b5 40 ff ff ff 	mov    -0xc0(%rbp),%rsi
+  401267:	48 8b 95 30 ff ff ff 	mov    -0xd0(%rbp),%rdx
+  40126e:	48 8b 8d 28 ff ff ff 	mov    -0xd8(%rbp),%rcx
+  401275:	4c 8b 85 20 ff ff ff 	mov    -0xe0(%rbp),%r8
+  40127c:	4c 8b 8d 08 ff ff ff 	mov    -0xf8(%rbp),%r9
+  401283:	e8 88 fd ff ff       	call   401010 <syscall@plt>
+  401288:	48 83 c4 10          	add    $0x10,%rsp
+  40128c:	48 89 85 f0 fe ff ff 	mov    %rax,-0x110(%rbp)
+  401293:	48 b8 ff ff ff ff ff 	movabs $0xffffffffffffffff,%rax
+  40129a:	ff ff ff 
+  40129d:	48 89 85 e8 fe ff ff 	mov    %rax,-0x118(%rbp)
+  4012a4:	48 b8 01 00 00 00 00 	movabs $0x1,%rax
+  4012ab:	00 00 00 
+  4012ae:	48 89 85 e0 fe ff ff 	mov    %rax,-0x120(%rbp)
+  4012b5:	48 8b 85 e8 fe ff ff 	mov    -0x118(%rbp),%rax
+  4012bc:	4c 8b 95 e0 fe ff ff 	mov    -0x120(%rbp),%r10
+  4012c3:	49 0f af c2          	imul   %r10,%rax
+  4012c7:	48 89 85 d8 fe ff ff 	mov    %rax,-0x128(%rbp)
+  4012ce:	48 8b 85 d8 fe ff ff 	mov    -0x128(%rbp),%rax
+  4012d5:	48 89 85 d0 fe ff ff 	mov    %rax,-0x130(%rbp)
+  4012dc:	48 8b 85 f0 fe ff ff 	mov    -0x110(%rbp),%rax
+  4012e3:	4c 8b 95 d0 fe ff ff 	mov    -0x130(%rbp),%r10
+  4012ea:	4c 39 d0             	cmp    %r10,%rax
+  4012ed:	0f 94 c0             	sete   %al
+  4012f0:	48 0f b6 c0          	movzbq %al,%rax
+  4012f4:	48 89 85 c8 fe ff ff 	mov    %rax,-0x138(%rbp)
+  4012fb:	48 83 bd c8 fe ff ff 	cmpq   $0x0,-0x138(%rbp)
+  401302:	00 
+  401303:	74 02                	je     401307 <s_native_fn_2+0x2e7>
+  401305:	eb 02                	jmp    401309 <s_native_fn_2+0x2e9>
+  401307:	eb 1a                	jmp    401323 <s_native_fn_2+0x303>
+  401309:	48 b8 02 00 00 00 00 	movabs $0x2,%rax
+  401310:	00 00 00 
+  401313:	48 89 85 c0 fe ff ff 	mov    %rax,-0x140(%rbp)
+  40131a:	48 8b 85 c0 fe ff ff 	mov    -0x140(%rbp),%rax
+  401321:	c9                   	leave
+  401322:	c3                   	ret
+  401323:	48 c7 85 b8 fe ff ff 	movq   $0x0,-0x148(%rbp)
+  40132a:	00 00 00 00 
+  40132e:	eb 00                	jmp    401330 <s_native_fn_2+0x310>
+  401330:	48 c7 85 b0 fe ff ff 	movq   $0x0,-0x150(%rbp)
+  401337:	00 00 00 00 
+  40133b:	48 b8 0b 00 00 00 00 	movabs $0xb,%rax
+  401342:	00 00 00 
+  401345:	48 89 85 a8 fe ff ff 	mov    %rax,-0x158(%rbp)
+  40134c:	48 8b 85 a8 fe ff ff 	mov    -0x158(%rbp),%rax
+  401353:	48 89 85 a0 fe ff ff 	mov    %rax,-0x160(%rbp)
+  40135a:	48 b8 00 10 00 00 00 	movabs $0x1000,%rax
+  401361:	00 00 00 
+  401364:	48 89 85 98 fe ff ff 	mov    %rax,-0x168(%rbp)
+  40136b:	48 8b 85 98 fe ff ff 	mov    -0x168(%rbp),%rax
+  401372:	48 89 85 90 fe ff ff 	mov    %rax,-0x170(%rbp)
+  401379:	48 8b bd a0 fe ff ff 	mov    -0x160(%rbp),%rdi
+  401380:	48 8b b5 f0 fe ff ff 	mov    -0x110(%rbp),%rsi
+  401387:	48 8b 95 90 fe ff ff 	mov    -0x170(%rbp),%rdx
+  40138e:	e8 7d fc ff ff       	call   401010 <syscall@plt>
+  401393:	48 89 85 88 fe ff ff 	mov    %rax,-0x178(%rbp)
+  40139a:	48 b8 00 00 00 00 00 	movabs $0x0,%rax
+  4013a1:	00 00 00 
+  4013a4:	48 89 85 80 fe ff ff 	mov    %rax,-0x180(%rbp)
+  4013ab:	48 8b 85 80 fe ff ff 	mov    -0x180(%rbp),%rax
+  4013b2:	48 89 85 78 fe ff ff 	mov    %rax,-0x188(%rbp)
+  4013b9:	48 8b 85 88 fe ff ff 	mov    -0x178(%rbp),%rax
+  4013c0:	4c 8b 95 78 fe ff ff 	mov    -0x188(%rbp),%r10
+  4013c7:	4c 39 d0             	cmp    %r10,%rax
+  4013ca:	0f 95 c0             	setne  %al
+  4013cd:	48 0f b6 c0          	movzbq %al,%rax
+  4013d1:	48 89 85 70 fe ff ff 	mov    %rax,-0x190(%rbp)
+  4013d8:	48 83 bd 70 fe ff ff 	cmpq   $0x0,-0x190(%rbp)
+  4013df:	00 
+  4013e0:	74 02                	je     4013e4 <s_native_fn_2+0x3c4>
+  4013e2:	eb 02                	jmp    4013e6 <s_native_fn_2+0x3c6>
+  4013e4:	eb 1a                	jmp    401400 <s_native_fn_2+0x3e0>
+  4013e6:	48 b8 03 00 00 00 00 	movabs $0x3,%rax
+  4013ed:	00 00 00 
+  4013f0:	48 89 85 68 fe ff ff 	mov    %rax,-0x198(%rbp)
+  4013f7:	48 8b 85 68 fe ff ff 	mov    -0x198(%rbp),%rax
+  4013fe:	c9                   	leave
+  4013ff:	c3                   	ret
+  401400:	48 c7 85 60 fe ff ff 	movq   $0x0,-0x1a0(%rbp)
+  401407:	00 00 00 00 
+  40140b:	eb 00                	jmp    40140d <s_native_fn_2+0x3ed>
+  40140d:	48 c7 85 58 fe ff ff 	movq   $0x0,-0x1a8(%rbp)
+  401414:	00 00 00 00 
+  401418:	48 b8 00 00 00 00 00 	movabs $0x0,%rax
+  40141f:	00 00 00 
+  401422:	48 89 85 50 fe ff ff 	mov    %rax,-0x1b0(%rbp)
+  401429:	48 8b 85 50 fe ff ff 	mov    -0x1b0(%rbp),%rax
+  401430:	c9                   	leave
+  401431:	c3                   	ret
+
+0000000000401432 <s_native_entry>:
+  401432:	e9 e9 fb ff ff       	jmp    401020 <s_native_fn_2>
+  401437:	bf 56 00 00 00       	mov    $0x56,%edi
+  40143c:	b8 3c 00 00 00       	mov    $0x3c,%eax
+  401441:	0f 05                	syscall
+  401443:	0f 0b                	ud2
+  401445:	bf 57 00 00 00       	mov    $0x57,%edi
+  40144a:	b8 3c 00 00 00       	mov    $0x3c,%eax
+  40144f:	0f 05                	syscall
+  401451:	0f 0b                	ud2
+
+0000000000401453 <_start>:
+  401453:	48 83 e4 f0          	and    $0xfffffffffffffff0,%rsp
+  401457:	e8 d6 ff ff ff       	call   401432 <s_native_entry>
+  40145c:	48 89 c7             	mov    %rax,%rdi
+  40145f:	b8 3c 00 00 00       	mov    $0x3c,%eax
+  401464:	0f 05                	syscall
+  401466:	0f 0b                	ud2
+  401468:	bf 02 00 00 00       	mov    $0x2,%edi
+  40146d:	b8 3c 00 00 00       	mov    $0x3c,%eax
+  401472:	0f 05                	syscall
+  401474:	0f 0b                	ud2

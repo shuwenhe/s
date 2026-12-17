@@ -1,0 +1,1 @@
+{"status":"PENDING","detail":"Pointer arguments and returns were not implemented or tested in this continuation; existing reference safety checks remain unchanged."}

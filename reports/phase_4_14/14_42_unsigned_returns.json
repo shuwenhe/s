@@ -1,0 +1,1 @@
+{"status":"PENDING","passed_scoped":"getuid u32 build and run exit 0; return is not checked at high-bit boundary","remaining":"u32 high-bit return and u64 high-bit return executable tests."}

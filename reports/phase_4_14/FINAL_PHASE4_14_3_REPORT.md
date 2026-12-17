@@ -1,0 +1,7 @@
+# Phase 4.14.3 — native integer ABI
+
+Status: **PENDING**. The requested implementation and acceptance are incomplete. NeurX production acceptance remains **PENDING**.
+
+An initial S compiler implementation exists in the separate isolated copy `/tmp/neurx-phase4143-s-build`. It adds integer type names to MIR/SSA checks and makes AMD64 external return extension depend on type. The compiler was rebuilt with `make compiler`. Three S native programs built and ran successfully: C int `close(-1)`, u32 `getuid`, and i64 `random`. The respective disassembly shows sign extension, zero extension, and direct 64-bit return preservation. The i64 call does not demonstrate high-bit runtime correctness.
+
+The required real `labs(long)` test still fails semantic analysis and no boundary-value test passed. Pointer FFI is not implemented; distinct MIR dump tests, the full regression suite and a bootstrap of this implementation have not been completed. A previous bootstrap on a different compiler copy was still running during this work and cannot validate these changes. See `14_21_implementation_diff.md` through `14_28_bootstrap_results.json`, S source and tests in `14_3_isolated_sources/` and `14_3_tests/`, and raw build logs and disassemblies. Original S HEAD `88c2b6c6f298d392c5e5c1566983d2941378b228` and its existing working-tree changes were preserved; no NeurX production source, commits or pushes were made.

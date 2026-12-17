@@ -149,12 +149,24 @@ func native_install_program(mir_program program, string input, string output, st
     }
     emitted := native_program_assembly(program, executable)
     if emitted.error != "" { eprintln(emitted.error); return 1 }
-    return native_install_assembly(emitted.assembly, input, output, executable)
+    external_libc := false
+    f := 0
+    for f < len(program.functions) {
+        if program.functions[f].external && (program.functions[f].external_library == "libc" || program.functions[f].external_library == "c") {
+            external_libc = true
+        }
+        f = f + 1
+    }
+    return native_install_assembly_with_libc(emitted.assembly, input, output, executable, external_libc)
 }
 
 // Assembly is a separate artifact boundary: emission does not re-read source
 // or invoke the seed compiler. Only the selected assembler and linker run here.
 func native_install_assembly(string assembly, string input, string output, bool executable) int {
+    return native_install_assembly_with_libc(assembly, input, output, executable, false)
+}
+
+func native_install_assembly_with_libc(string assembly, string input, string output, bool executable, bool external_libc) int {
     if output == "" || input == output || __host_same_file(input, output) {
         eprintln("native compiler: output must not overwrite input artifact")
         return 2
@@ -203,7 +215,12 @@ func native_install_assembly(string assembly, string input, string output, bool 
         linker := runtime_env_get("S_LD", "ld")
         link_status := 1
         if native_target_arch() == "amd64" {
-            link_status = __host_run_argv([linker, "-m", "elf_x86_64", "-nostdlib", "-o", binary_path, object_path])
+            if external_libc {
+                dynamic_linker := runtime_env_get("S_DYNAMIC_LINKER", "/lib64/ld-linux-x86-64.so.2")
+                link_status = __host_run_argv([linker, "-m", "elf_x86_64", "-dynamic-linker", dynamic_linker, "-o", binary_path, object_path, "-lc"])
+            } else {
+                link_status = __host_run_argv([linker, "-m", "elf_x86_64", "-nostdlib", "-o", binary_path, object_path])
+            }
         } else if native_target_arch() == "arm64" {
             link_status = __host_run_argv([linker, "-m", "aarch64linux", "-nostdlib", "-e", "_start", "-o", binary_path, object_path])
         }
@@ -231,7 +248,7 @@ func native_install_assembly(string assembly, string input, string output, bool 
 }
 
 func native_build_program(mir_program program, string input, string output, string ssa_margin_override, bool nostdlib) int {
-    // P0: executable startup is always libc-free, including without nostdlib.
+    // Startup remains libc-free; external libc declarations require linking libc.
     return native_install_program(program, input, output, ssa_margin_override, true)
 }
 

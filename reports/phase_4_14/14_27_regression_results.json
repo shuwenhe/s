@@ -1,0 +1,1 @@
+{"status":"PENDING","passed_scoped_tests":["int close(-1)","u32 getuid return", "i64 random return"],"failed":["i64 labs compile"],"not_run":["complete compiler suite","pointer ABI","negative semantic suite","64-bit boundary runtime"]}

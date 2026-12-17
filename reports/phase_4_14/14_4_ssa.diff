@@ -1,0 +1,31 @@
+--- /tmp/neurx-phase413-s-build/src/cmd/compile/internal/ssa/program.s	2026-12-04 16:41:44.000000000 +0800
++++ src/cmd/compile/internal/ssa/program.s	2026-12-17 16:30:24.634468600 +0800
+@@ -365,6 +365,10 @@
+             }
+             if value.op == "const_unit" && (value.type_name != "()" || len(value.operands) != 0 || value.integer_value != 0) { return "invalid unit constant: " + f.symbol }
+             if value.op == "const_int" && (value.type_name != "int" || len(value.operands) != 0) { return "invalid integer constant: " + f.symbol }
++            if value.op == "int_to_i64" {
++                if value.type_name != "i64" || len(value.operands) != 1 { return "invalid int-to-i64 conversion: " + f.symbol }
++                if ssa_value_type(f.blocks, value.operands[0]) != "int" { return "int-to-i64 source type: " + f.symbol }
++            }
+             if value.op == "copy" {
+                 if len(value.operands) != 1 { return "invalid copy: " + f.symbol }
+                 if ssa_value_type(f.blocks, value.operands[0]) != value.type_name { return "copy type: " + f.symbol }
+@@ -642,7 +646,7 @@
+ func ssa_type_supported(string type_name, function_ssa_record[] records) bool {
+     referent := mir_program_reference_element(type_name)
+     if referent != "" { return ssa_type_supported(referent, records) }
+-    if type_name == "float" || type_name == "string" || type_name == "int" || type_name == "()" || type_name == "bool" || ssa_record_index(records, type_name) >= 0 { return true }
++    if type_name == "float" || type_name == "string" || type_name == "int" || type_name == "i32" || type_name == "u32" || type_name == "i64" || type_name == "u64" || type_name == "isize" || type_name == "usize" || type_name == "()" || type_name == "bool" || ssa_record_index(records, type_name) >= 0 { return true }
+     element := ssa_array_element(type_name)
+     if element != "" { return ssa_type_supported(element, records) }
+     return false
+@@ -738,7 +742,7 @@
+     right := ssa_value_type(function_data.blocks, value.operands[1])
+     if left != right { return "SSA comparison operand type mismatch" }
+     if value.op == "cmp_eq" || value.op == "cmp_ne" {
+-        if left != "int" && left != "bool" { return "SSA comparison requires scalar operands" }
++        if left != "int" && left != "i64" && left != "bool" { return "SSA comparison requires scalar operands" }
+     } else if left != "int" { return "SSA ordered comparison requires int operands" }
+     return ""
+ }

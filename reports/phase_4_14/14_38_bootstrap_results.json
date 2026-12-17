@@ -1,0 +1,1 @@
+{"status":"PENDING","detail":"No stage 1-4 bootstrap was run on the modified compiler. An earlier separate prototype bootstrap remained in stage 2 during this work; it cannot validate this compiler.","earlier_log":"continuation_bootstrap.log"}

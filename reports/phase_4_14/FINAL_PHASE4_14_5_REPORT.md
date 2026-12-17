@@ -1,0 +1,11 @@
+# Phase 4.14.5 — AMD64 external ABI acceptance
+
+Overall status: **PENDING**; NeurX production acceptance remains **PENDING**. This phase adds scoped test evidence but does not establish complete ABI correctness.
+
+The exact Phase 4.14.4 compiler `/tmp/neurx-phase4143-s-build/bin/s_compiler` has SHA-256 `596678a216c09d413578877c75b9c3474b38757d4fdb411d2f39b734922fbefc`; six saved modified source files compare equal to that copy. Original S HEAD is `88c2b6c6f298d392c5e5c1566983d2941378b228`. The nine-case real `labs` test and existing `close`, `getuid`, and `random` tests were rebuilt and passed. A boolean passed to the i64 parameter remained rejected.
+
+New S tests using libc's real variadic `syscall` passed: one exercises mixed int/i64 arguments and real mmap/munmap; another verifies that the seventh C argument controls mmap offset; and calls with 7, 8, and 10 arguments returned the expected getpid value. The kernel ignores getpid's extra values, so those calls are stack-handling smoke tests, not evidence that arguments eight and ten arrived correctly. Disassembly and test programs are preserved in `14_5_*` and `14_5_tests/`. A separate mixed-width lseek test failed to build because the compiler did not lower `__sys_open_read`.
+
+An S helper test preserved i32, u32, i64 and u64 names through the actual signature and SSA construction helpers, but manually supplies the SSA parameter list and is not a full source-to-SSA dump. The maintained SSA harness includes the prelude required by MIR, passes its first two tests, and fails its lowering fixture with `duplicate value: sample.main`; the earlier compiler copy fails identically. The full suite and unsigned boundary returns remain outstanding.
+
+The old unrelated compiler-copy bootstrap remained active in stage 2 at the last check. No competing bootstrap was started under the existing constraint, and no stage of a bootstrap of this exact compiler has passed. Pointer FFI and SQLite were not attempted. See `14_39_mixed_width_arguments.json` through `14_46_pointer_ffi_readiness.md` for classified results, commands, raw logs and limitations. Original compiler and NeurX production sources were preserved; nothing was committed or pushed.

@@ -1,0 +1,49 @@
+--- /tmp/neurx-phase413-s-build/src/cmd/compile/internal/codegen/amd64_program.s	2026-12-17 15:53:46.382666140 +0800
++++ src/cmd/compile/internal/codegen/amd64_program.s	2026-12-17 16:29:20.444541347 +0800
+@@ -102,6 +102,7 @@
+                 value := function_data.blocks[b].values[v]
+                 op := value.op
+                 supported := mir_program_is_float_operation(op) || op == "reference_new" || op == "reference_get" || op == "reference_set" || op == "reference_readonly" || op == "global_get" || op == "global_set" || op == "native_intrinsic" || op == "string_byte_at" || op == "string_char_at" || op == "string_slice" || op == "string_eq" || op == "string_ne" || op == "string_lt" || op == "string_le" || op == "string_gt" || op == "string_ge" || op == "const_string" || op == "string_concat" || op == "string_len" || ssa_is_scalar_operation(op) || op == "param" || op == "phi" || op == "const_int" || op == "const_unit" || op == "copy" || op == "add" || op == "sub" || op == "mul" || op == "div" || op == "mod" || op == "bit_and" || op == "bit_or" || op == "bit_xor" || op == "shl" || op == "shr" || op == "call" || op == "record_new" || op == "record_get" || op == "record_set" || op == "array_make" || op == "array_new" || op == "array_get" || op == "array_len" || op == "array_append" || op == "array_set"
++                if op == "int_to_i64" { supported = true }
+                 if !supported { return "amd64: unsupported operation: " + op }
+                 if !ssa_type_supported(value.type_name, program.records) && !((op == "call" || op == "native_intrinsic") && value.type_name == "void") { return "amd64: unsupported value type" }
+                 v = v + 1
+@@ -150,7 +151,8 @@
+     external := ssa_function_external(program.functions[target])
+     if external { text = text + "  call " + program.functions[target].external_symbol + "@PLT\n" }
+     else { text = text + "  call " + amd64_function_name(target) + "\n" }
+-    if external && value.type_name != "void" { text = text + "  movslq %eax, %rax\n" }
++    if external && (value.type_name == "int" || value.type_name == "i32") { text = text + "  movslq %eax, %rax\n" }
++    if external && value.type_name == "u32" { text = text + "  movl %eax, %eax\n" }
+     cleanup := (stack_count + padding) * 8
+     if cleanup > 0 { text = text + "  addq $" + amd64_integer(cleanup) + ", %rsp\n" }
+     if value.type_name != "void" { text = text + "  movq %rax, " + amd64_slot(values, value.id) + "\n" }
+@@ -185,7 +187,7 @@
+     if op == "string_eq" || op == "string_ne" || op == "string_lt" || op == "string_le" || op == "string_gt" || op == "string_ge" || op == "const_string" || op == "string_concat" || op == "string_len" { return amd64_emit_string(values, value, function_index, position) }
+     if op == "const_unit" { return "  movq $0, " + slot + "\n" }
+     if op == "const_bool" { return "  movq $" + amd64_integer(value.integer_value) + ", " + slot + "\n" }
+-    if op == "bool_to_int" { return "  movq " + amd64_slot(values, value.operands[0]) + ", %rax\n  movq %rax, " + slot + "\n" }
++    if op == "bool_to_int" || op == "int_to_i64" { return "  movq " + amd64_slot(values, value.operands[0]) + ", %rax\n  movq %rax, " + slot + "\n" }
+     if op == "cmp_eq" || op == "cmp_ne" || op == "cmp_lt" || op == "cmp_le" || op == "cmp_gt" || op == "cmp_ge" {
+         instruction := "sete"
+         if op == "cmp_ne" { instruction = "setne" }
+@@ -393,13 +395,17 @@
+     }
+     i = 0
+     for i < len(f.parameter_types) {
+-        if f.parameter_types[i] != "int" { return "amd64: unsupported external parameter: " + f.symbol }
++        if !amd64_external_integer_type(f.parameter_types[i]) { return "amd64: unsupported external parameter: " + f.symbol }
+         i = i + 1
+     }
+-    if len(f.result_types) > 1 || (len(f.result_types) == 1 && f.result_types[0] != "int") { return "amd64: unsupported external result: " + f.symbol }
++    if len(f.result_types) > 1 || (len(f.result_types) == 1 && !amd64_external_integer_type(f.result_types[0])) { return "amd64: unsupported external result: " + f.symbol }
+     return ""
+ }
+ 
++func amd64_external_integer_type(string type_name) bool {
++    return type_name == "int" || type_name == "i32" || type_name == "u32" || type_name == "i64" || type_name == "u64" || type_name == "isize" || type_name == "usize"
++}
++
+ func emit_function_ssa_amd64(function_ssa_program program) amd64_program_result {
+     error := amd64_validate_program(program)
+     if error != "" { return amd64_fail(error) }

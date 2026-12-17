@@ -1,0 +1,14 @@
+--- /tmp/neurx-phase413-s-build/src/cmd/compile/internal/semantic/semantic.s	2026-12-04 16:41:44.000000000 +0800
++++ src/cmd/compile/internal/semantic/semantic.s	2026-12-17 16:28:52.784849081 +0800
+@@ -3432,7 +3432,10 @@
+         actual_type_str := arg_types[i]
+         
+         matched := false
+-        if expected_type_str == "float" && actual_type_str == "int" {
++        if expected_type_str == "i64" && actual_type_str == "int" {
++            // S int values occupy signed 64-bit native slots; widening preserves the value.
++            matched = true
++        } else if expected_type_str == "float" && actual_type_str == "int" {
+             // Widen scalar arguments; exact integer overloads retain a higher score.
+             matched = true
+         } else if semantic_starts_with(expected_type_str, "*") && semantic_starts_with(actual_type_str, "*") {

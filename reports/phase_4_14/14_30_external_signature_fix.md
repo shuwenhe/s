@@ -1,0 +1,3 @@
+# External signature fix
+
+Status: **PENDING** for complete scalar ABI. Source in `14_4_sources/`, diffs in `14_4_{semantic,lower,mir,ssa,amd64,typesys}.diff`, relative to the prior Phase 4.13 prototype. The semantic matcher permits int to i64; MIR represents this as `int_to_i64` with operand/result verification; SSA verifies the same; AMD64 copies the full 64-bit slot. Equality comparisons convert an int operand to i64 and compare matching i64 operands. The prior typed external return handling remains. This is limited to int-to-i64 and equality, not a complete fixed-width arithmetic/conversion implementation.

@@ -1,0 +1,10 @@
+--- /tmp/neurx-phase413-s-build/src/cmd/compile/internal/typesys/typesys.s	2026-11-16 09:18:09.000000000 +0800
++++ /tmp/neurx-phase4143-s-build/src/cmd/compile/internal/typesys/typesys.s	2026-12-17 16:19:48.658559079 +0800
+@@ -453,6 +453,7 @@
+     clean := parse_type(ty)
+     return clean == "i8"
+         || clean == "i16"
++        || clean == "i32"
+         || clean == "int"
+         || clean == "i64"
+         || clean == "isize"

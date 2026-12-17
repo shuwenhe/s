@@ -1,0 +1,3 @@
+# Pointer ABI design investigation
+
+Status: **PENDING**. A safe implementation needs an explicit foreign-pointer type distinct from borrowed S references, nullable typed opaque handles, typed pointer-to-pointer output storage, and defined ownership and lifetimes. The compiler must preserve pointer width across storage, calls and results while rejecting incompatible types. Foreign functions that retain pointers and managed object movement/rooting need an explicit policy. SQLite strings, int64, callbacks and destructors need separate typed ABI rules; the existing signed-C-int-only implementation is insufficient. This is an unimplemented design direction, not a validated contract.
