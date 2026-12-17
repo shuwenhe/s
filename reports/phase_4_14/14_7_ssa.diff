@@ -1,0 +1,38 @@
+--- /tmp/neurx-phase4143-s-build/src/cmd/compile/internal/ssa/program.s	2026-12-17 16:30:24.634468600 +0800
++++ src/cmd/compile/internal/ssa/program.s	2026-12-17 16:56:39.561540342 +0800
+@@ -364,7 +364,7 @@
+                 if string_error != "" { return string_error }
+             }
+             if value.op == "const_unit" && (value.type_name != "()" || len(value.operands) != 0 || value.integer_value != 0) { return "invalid unit constant: " + f.symbol }
+-            if value.op == "const_int" && (value.type_name != "int" || len(value.operands) != 0) { return "invalid integer constant: " + f.symbol }
++            if value.op == "const_int" && ((value.type_name != "int" && value.type_name != "u64") || len(value.operands) != 0) { return "invalid integer constant: " + f.symbol }
+             if value.op == "int_to_i64" {
+                 if value.type_name != "i64" || len(value.operands) != 1 { return "invalid int-to-i64 conversion: " + f.symbol }
+                 if ssa_value_type(f.blocks, value.operands[0]) != "int" { return "int-to-i64 source type: " + f.symbol }
+@@ -379,8 +379,13 @@
+                 if value.type_name != f.parameter_types[value.parameter_index] || len(value.operands) != 0 { return "parameter type: " + f.symbol }
+             }
+             if value.op == "add" || value.op == "sub" || value.op == "mul" || value.op == "div" || value.op == "mod" || value.op == "bit_and" || value.op == "bit_or" || value.op == "bit_xor" || value.op == "shl" || value.op == "shr" {
+-                if value.type_name != "int" || len(value.operands) != 2 { return "binary value type: " + f.symbol }
+-                if ssa_value_type(f.blocks, value.operands[0]) != "int" || ssa_value_type(f.blocks, value.operands[1]) != "int" { return "binary operand type: " + f.symbol }
++                if len(value.operands) != 2 { return "binary value type: " + f.symbol }
++                if value.type_name == "u64" && (value.op == "add" || value.op == "sub") {
++                    if ssa_value_type(f.blocks, value.operands[0]) != "u64" || ssa_value_type(f.blocks, value.operands[1]) != "u64" { return "unsigned binary operand type: " + f.symbol }
++                } else {
++                    if value.type_name != "int" { return "binary value type: " + f.symbol }
++                    if ssa_value_type(f.blocks, value.operands[0]) != "int" || ssa_value_type(f.blocks, value.operands[1]) != "int" { return "binary operand type: " + f.symbol }
++                }
+             }
+             if value.block_id != block.id { return "value block mismatch: " + f.symbol }
+             if ssa_value_block_index(f.blocks, value.id) != b || ssa_value_index(block.values, value.id) != v { return "duplicate value: " + f.symbol }
+@@ -742,8 +747,8 @@
+     right := ssa_value_type(function_data.blocks, value.operands[1])
+     if left != right { return "SSA comparison operand type mismatch" }
+     if value.op == "cmp_eq" || value.op == "cmp_ne" {
+-        if left != "int" && left != "i64" && left != "bool" { return "SSA comparison requires scalar operands" }
+-    } else if left != "int" { return "SSA ordered comparison requires int operands" }
++        if left != "int" && left != "i64" && left != "u64" && left != "bool" { return "SSA comparison requires scalar operands" }
++    } else if left != "int" && left != "u64" { return "SSA ordered comparison requires int or u64 operands" }
+     return ""
+ }
+ 

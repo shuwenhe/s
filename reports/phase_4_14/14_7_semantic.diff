@@ -1,0 +1,29 @@
+--- /tmp/neurx-phase4143-s-build/src/cmd/compile/internal/semantic/semantic.s	2026-12-17 16:28:52.784849081 +0800
++++ src/cmd/compile/internal/semantic/semantic.s	2026-12-17 16:56:39.560540964 +0800
+@@ -3059,6 +3059,7 @@
+         if op == "<" || op == "<=" || op == ">" || op == ">=" || op == "==" || op == "!=" { return canonical_inference { type_name: "bool", diagnostics: diagnostics } }
+     }
+     if op == "+" && left == "string" && right == "string" { return canonical_inference { type_name: "string", diagnostics: diagnostics } }
++    if left == "u64" && right == "u64" && (op == "+" || op == "-") { return canonical_inference { type_name: "u64", diagnostics: diagnostics } }
+     if op == "+" || op == "-" || op == "*" || op == "/" || op == "%" || op == "&" || op == "|" || op == "^" || op == "<<" || op == ">>" {
+         if is_unknown(left) || is_unknown(right) {
+             // The seed frontend accepts the source; when an operand type is unknown
+@@ -3073,6 +3074,7 @@
+     }
+     if op == "<" || op == "<=" || op == ">" || op == ">=" {
+         if left == "string" && right == "string" { return canonical_inference { type_name: "bool", diagnostics: diagnostics } }
++        if left == "u64" && right == "u64" { return canonical_inference { type_name: "bool", diagnostics: diagnostics } }
+         if !is_unknown(left) && !is_unknown(right) && (!types_compatible("int", left) || !types_compatible("int", right)) { diagnostics.push(semantic_error { code: "e3019", message: "ordering compare requires int or string operands of the same type", anchor: op }) }
+         return canonical_inference { type_name: "bool", diagnostics: diagnostics }
+     }
+@@ -4230,6 +4232,10 @@
+         if ch == "." || ch == "e" || ch == "E" { return "float" }
+         i = i + 1
+     }
++    start := 0
++    for start + 1 < std.prelude.len(text) && std.prelude.char_at(text, start) == "0" { start = start + 1 }
++    digits := std.prelude.prelude_slice(text, start, std.prelude.len(text))
++    if std.prelude.len(digits) > 19 || (std.prelude.len(digits) == 19 && digits > "9223372036854775807") { return "u64" }
+     return "int"
+ }
+ 

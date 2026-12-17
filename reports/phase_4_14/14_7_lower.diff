@@ -1,0 +1,53 @@
+--- /tmp/neurx-phase4143-s-build/src/cmd/compile/internal/ir/program_lower.s	2026-12-17 16:30:24.633468539 +0800
++++ src/cmd/compile/internal/ir/program_lower.s	2026-12-17 16:56:39.560540964 +0800
+@@ -229,6 +229,42 @@
+     i := 0
+     if literal == "" { state.error = "empty integer literal"; return state }
+     negative := std.prelude.char_at(literal, 0) == "-"
++    start := 0
++    for start + 1 < len(literal) && std.prelude.char_at(literal, start) == "0" { start = start + 1 }
++    digits := __host_slice(literal, start, len(literal))
++    if !negative && (len(digits) > 19 || (len(digits) == 19 && digits > "9223372036854775807")) {
++        hi := 0
++        lo := 0
++        j := 0
++        for j < len(digits) {
++            ch := std.prelude.char_at(digits, j)
++            digit := -1
++            if ch == "0" { digit = 0 }
++            if ch == "1" { digit = 1 }
++            if ch == "2" { digit = 2 }
++            if ch == "3" { digit = 3 }
++            if ch == "4" { digit = 4 }
++            if ch == "5" { digit = 5 }
++            if ch == "6" { digit = 6 }
++            if ch == "7" { digit = 7 }
++            if ch == "8" { digit = 8 }
++            if ch == "9" { digit = 9 }
++            if digit < 0 { state.error = "unsupported unsigned integer spelling: " + literal; return state }
++            expanded := lo * 10 + digit
++            hi = hi * 10 + expanded / 4294967296
++            lo = expanded % 4294967296
++            if hi > 4294967295 { state.error = "integer literal exceeds uint64: " + literal; return state }
++            j = j + 1
++        }
++        // Construct the two's-complement bit pattern without overflowing signed arithmetic.
++        if hi >= 2147483648 { value = (hi - 4294967296) * 4294967296 + lo }
++        else { value = hi * 4294967296 + lo }
++        id := state.next_value
++        state.next_value = id + 1
++        state.instructions = append(state.instructions, mir_program_instruction { op: "const_int", result_ids: [id], result_types: ["u64"], operands: int[](), integer_value: value, symbol: "" })
++        state.expression_value = id
++        return state
++    }
+     last_digit := 7
+     if negative { i = 1; last_digit = 8 }
+     if i == len(literal) { state.error = "unsupported integer spelling: " + literal; return state }
+@@ -495,6 +531,7 @@
+             id := state.next_value
+             state.next_value = id + 1
+             result_type := "int"
++            if (op == "add" || op == "sub") && left_type == "u64" && right_type == "u64" { result_type = "u64" }
+             if binary.op == "+" && program_expression_type(state, state.signature, left) == "string" {
+                 op = "string_concat"
+                 result_type = "string"

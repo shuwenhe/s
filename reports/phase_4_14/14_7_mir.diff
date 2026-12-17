@@ -1,0 +1,33 @@
+--- /tmp/neurx-phase4143-s-build/src/cmd/compile/internal/mir/program.s	2026-12-17 16:30:24.633468539 +0800
++++ src/cmd/compile/internal/mir/program.s	2026-12-17 16:56:39.561540342 +0800
+@@ -193,7 +193,7 @@
+         return ""
+     }
+     if ins.op == "const_int" {
+-        if len(ins.operands) != 0 || ins.result_types[0] != "int" { return "invalid integer constant" }
++        if len(ins.operands) != 0 || (ins.result_types[0] != "int" && ins.result_types[0] != "u64") { return "invalid integer constant" }
+         return ""
+     }
+     if ins.op == "const_unit" {
+@@ -207,6 +207,10 @@
+     }
+     if ins.op == "add" || ins.op == "sub" || ins.op == "mul" || ins.op == "div" || ins.op == "mod" || ins.op == "bit_and" || ins.op == "bit_or" || ins.op == "bit_xor" || ins.op == "shl" || ins.op == "shr" {
+         if len(ins.operands) != 2 { return "binary operand count: " + ins.op }
++        if (ins.op == "add" || ins.op == "sub") && ins.result_types[0] == "u64" {
++            if mir_program_value_type(function_data, ins.operands[0], index) != "u64" || mir_program_value_type(function_data, ins.operands[1], index) != "u64" { return "unsigned binary operand type: " + ins.op }
++            return ""
++        }
+         if ins.result_types[0] != "int" { return "binary result type: " + ins.op }
+         if mir_program_value_type(function_data, ins.operands[0], index) != "int" || mir_program_value_type(function_data, ins.operands[1], index) != "int" {
+             return "binary operand type: " + ins.op
+@@ -794,8 +798,8 @@
+     right := mir_program_value_type(function_data, ins.operands[1], index)
+     if left != right { return "comparison operand type mismatch" }
+     if ins.op == "cmp_eq" || ins.op == "cmp_ne" {
+-        if left != "int" && left != "i64" && left != "bool" && mir_program_enum_index(enums, left) < 0 { return "comparison requires scalar operands" }
+-    } else if left != "int" { return "ordered comparison requires int operands" }
++        if left != "int" && left != "i64" && left != "u64" && left != "bool" && mir_program_enum_index(enums, left) < 0 { return "comparison requires scalar operands" }
++    } else if left != "int" && left != "u64" { return "ordered comparison requires int or u64 operands" }
+     return ""
+ }
+ 

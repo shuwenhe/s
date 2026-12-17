@@ -1,0 +1,13 @@
+# Phase 4.14.7 — unsigned 64-bit and SSA
+
+Overall status: **PENDING**. NeurX production acceptance remains **PENDING**. This is an experimental partial implementation, not unsigned or compiler acceptance.
+
+In separate copy `/tmp/neurx-phase4147-s-build`, S compiler sources now parse high decimal literals with bounded 32-bit limbs and range checking, preserve their two's-complement bits with u64 type metadata in MIR and SSA, support same-type u64 equality, addition/subtraction and unsigned ordering, and select AMD64 unsigned ordering instructions. S tests pass equality for 2^63, 2^63+1, UINT64_MAX-1 and UINT64_MAX; reject UINT64_MAX+1; and pass representable arithmetic and comparisons across the sign bit. Disassembly `14_7_ops_assembly.txt` shows unsigned setb/seta and signed setl/setg. Overflow behavior is not established.
+
+An S caller/callee native System V object test returned and compared those four high-bit values successfully. It is not a C ABI test. Returning `0` from an explicitly u64 S function still fails MIR return type validation; 0, 2^32 and 2^40 as u64 returns, hexadecimal literals, explicit conversions and full u64 coverage remain incomplete.
+
+All specified Phase 4.14.6 regression tests were rerun on the final prototype and passed, including labs, close/getuid/random, mixed syscall, the 7/8/10 argument S tests and independent perturbations. The maintained SSA fixture still fails with a duplicate value. A minimal append-helper test passes under hosted and native execution and a diagnostic trace found the value initially correct; the ultimate corruption remains unresolved. Full MIR/SSA dumps and the full regression suite were not completed.
+
+The original S repository HEAD at inspection is `ef1ac171c38759730b2af9555597422da3321a32`, changed from the earlier report's HEAD; no original compiler source was modified in this phase. Baseline isolated Phase 4.14.4 binary SHA-256 `596678a216c09d413578877c75b9c3474b38757d4fdb411d2f39b734922fbefc`; final Phase 4.14.7 compiler SHA-256 `c030d4968e903b5608d65c4300fa1fcccaa316d3caef30119bee0c8e898ac04a`. Exact compiler source diffs relative to `/tmp/neurx-phase4143-s-build` are `14_7_{semantic,lower,mir,ssa,amd64}.diff`; copies and S tests are in `14_7_sources/` and `14_7_tests/`. Build command: `make compiler` in the new isolated copy, log `14_7_compiler_final_build.log`. See `14_53_u64_literal_support.json` through `14_62_pointer_ffi_readiness.md`, raw logs and disassemblies for scope and commands.
+
+No stage 1–4 bootstrap was run on this prototype. A separate prior-copy bootstrap was still active in stage 3, so no competing bootstrap was started. Pointer FFI and SQLite were not attempted. No commit or push was made.

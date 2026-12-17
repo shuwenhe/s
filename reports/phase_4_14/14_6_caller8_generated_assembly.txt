@@ -1,0 +1,763 @@
+.text
+.globl s_native_fn_1
+.type s_native_fn_1, @function
+s_native_fn_1:
+  pushq %rbp
+  movq %rsp, %rbp
+  subq $3488, %rsp
+  jmp .Ls_native_f_1_b_0
+.Ls_native_f_1_b_0:
+  movabsq $-1, %rax
+  movq %rax, -8(%rbp)
+  movabsq $11, %rax
+  movq %rax, -16(%rbp)
+  movq -8(%rbp), %rax
+  movq -16(%rbp), %r10
+  imulq %r10, %rax
+  movq %rax, -24(%rbp)
+  movabsq $2147483648, %rax
+  movq %rax, -32(%rbp)
+  movq -32(%rbp), %rax
+  movq %rax, -40(%rbp)
+  movabsq $-1, %rax
+  movq %rax, -48(%rbp)
+  movabsq $33, %rax
+  movq %rax, -56(%rbp)
+  movq -48(%rbp), %rax
+  movq -56(%rbp), %r10
+  imulq %r10, %rax
+  movq %rax, -64(%rbp)
+  movabsq $4294967296, %rax
+  movq %rax, -72(%rbp)
+  movq -72(%rbp), %rax
+  movq %rax, -80(%rbp)
+  movabsq $55, %rax
+  movq %rax, -88(%rbp)
+  movabsq $-1, %rax
+  movq %rax, -96(%rbp)
+  movabsq $66, %rax
+  movq %rax, -104(%rbp)
+  movq -96(%rbp), %rax
+  movq -104(%rbp), %r10
+  imulq %r10, %rax
+  movq %rax, -112(%rbp)
+  movabsq $1099511627776, %rax
+  movq %rax, -120(%rbp)
+  movq -120(%rbp), %rax
+  movq %rax, -128(%rbp)
+  movabsq $-1, %rax
+  movq %rax, -136(%rbp)
+  movabsq $88, %rax
+  movq %rax, -144(%rbp)
+  movq -136(%rbp), %rax
+  movq -144(%rbp), %r10
+  imulq %r10, %rax
+  movq %rax, -152(%rbp)
+  pushq -152(%rbp)
+  pushq -128(%rbp)
+  movq -24(%rbp), %rdi
+  movq -40(%rbp), %rsi
+  movq -64(%rbp), %rdx
+  movq -80(%rbp), %rcx
+  movq -88(%rbp), %r8
+  movq -112(%rbp), %r9
+  call phase_callee8@PLT
+  movslq %eax, %rax
+  addq $16, %rsp
+  movq %rax, -160(%rbp)
+  movabsq $0, %rax
+  movq %rax, -168(%rbp)
+  movq -160(%rbp), %rax
+  movq -168(%rbp), %r10
+  cmpq %r10, %rax
+  setne %al
+  movzbq %al, %rax
+  movq %rax, -176(%rbp)
+  cmpq $0, -176(%rbp)
+  je .Ls_native_f_1_edge_0
+  jmp .Ls_native_f_1_b_1
+.Ls_native_f_1_edge_0:
+  jmp .Ls_native_f_1_b_2
+.Ls_native_f_1_b_1:
+  movabsq $1, %rax
+  movq %rax, -184(%rbp)
+  movq -184(%rbp), %rax
+  leave
+  ret
+.Ls_native_f_1_b_2:
+  movq $0, -192(%rbp)
+  jmp .Ls_native_f_1_b_3
+.Ls_native_f_1_b_3:
+  movq $0, -200(%rbp)
+  movabsq $0, %rax
+  movq %rax, -208(%rbp)
+  movabsq $2147483648, %rax
+  movq %rax, -216(%rbp)
+  movq -216(%rbp), %rax
+  movq %rax, -224(%rbp)
+  movabsq $-1, %rax
+  movq %rax, -232(%rbp)
+  movabsq $33, %rax
+  movq %rax, -240(%rbp)
+  movq -232(%rbp), %rax
+  movq -240(%rbp), %r10
+  imulq %r10, %rax
+  movq %rax, -248(%rbp)
+  movabsq $4294967296, %rax
+  movq %rax, -256(%rbp)
+  movq -256(%rbp), %rax
+  movq %rax, -264(%rbp)
+  movabsq $55, %rax
+  movq %rax, -272(%rbp)
+  movabsq $-1, %rax
+  movq %rax, -280(%rbp)
+  movabsq $66, %rax
+  movq %rax, -288(%rbp)
+  movq -280(%rbp), %rax
+  movq -288(%rbp), %r10
+  imulq %r10, %rax
+  movq %rax, -296(%rbp)
+  movabsq $1099511627776, %rax
+  movq %rax, -304(%rbp)
+  movq -304(%rbp), %rax
+  movq %rax, -312(%rbp)
+  movabsq $-1, %rax
+  movq %rax, -320(%rbp)
+  movabsq $88, %rax
+  movq %rax, -328(%rbp)
+  movq -320(%rbp), %rax
+  movq -328(%rbp), %r10
+  imulq %r10, %rax
+  movq %rax, -336(%rbp)
+  pushq -336(%rbp)
+  pushq -312(%rbp)
+  movq -208(%rbp), %rdi
+  movq -224(%rbp), %rsi
+  movq -248(%rbp), %rdx
+  movq -264(%rbp), %rcx
+  movq -272(%rbp), %r8
+  movq -296(%rbp), %r9
+  call phase_callee8@PLT
+  movslq %eax, %rax
+  addq $16, %rsp
+  movq %rax, -344(%rbp)
+  movabsq $1, %rax
+  movq %rax, -352(%rbp)
+  movq -344(%rbp), %rax
+  movq -352(%rbp), %r10
+  cmpq %r10, %rax
+  setne %al
+  movzbq %al, %rax
+  movq %rax, -360(%rbp)
+  cmpq $0, -360(%rbp)
+  je .Ls_native_f_1_edge_3
+  jmp .Ls_native_f_1_b_4
+.Ls_native_f_1_edge_3:
+  jmp .Ls_native_f_1_b_5
+.Ls_native_f_1_b_4:
+  movabsq $2, %rax
+  movq %rax, -368(%rbp)
+  movq -368(%rbp), %rax
+  leave
+  ret
+.Ls_native_f_1_b_5:
+  movq $0, -376(%rbp)
+  jmp .Ls_native_f_1_b_6
+.Ls_native_f_1_b_6:
+  movq $0, -384(%rbp)
+  movabsq $-1, %rax
+  movq %rax, -392(%rbp)
+  movabsq $11, %rax
+  movq %rax, -400(%rbp)
+  movq -392(%rbp), %rax
+  movq -400(%rbp), %r10
+  imulq %r10, %rax
+  movq %rax, -408(%rbp)
+  movabsq $0, %rax
+  movq %rax, -416(%rbp)
+  movq -416(%rbp), %rax
+  movq %rax, -424(%rbp)
+  movabsq $-1, %rax
+  movq %rax, -432(%rbp)
+  movabsq $33, %rax
+  movq %rax, -440(%rbp)
+  movq -432(%rbp), %rax
+  movq -440(%rbp), %r10
+  imulq %r10, %rax
+  movq %rax, -448(%rbp)
+  movabsq $4294967296, %rax
+  movq %rax, -456(%rbp)
+  movq -456(%rbp), %rax
+  movq %rax, -464(%rbp)
+  movabsq $55, %rax
+  movq %rax, -472(%rbp)
+  movabsq $-1, %rax
+  movq %rax, -480(%rbp)
+  movabsq $66, %rax
+  movq %rax, -488(%rbp)
+  movq -480(%rbp), %rax
+  movq -488(%rbp), %r10
+  imulq %r10, %rax
+  movq %rax, -496(%rbp)
+  movabsq $1099511627776, %rax
+  movq %rax, -504(%rbp)
+  movq -504(%rbp), %rax
+  movq %rax, -512(%rbp)
+  movabsq $-1, %rax
+  movq %rax, -520(%rbp)
+  movabsq $88, %rax
+  movq %rax, -528(%rbp)
+  movq -520(%rbp), %rax
+  movq -528(%rbp), %r10
+  imulq %r10, %rax
+  movq %rax, -536(%rbp)
+  pushq -536(%rbp)
+  pushq -512(%rbp)
+  movq -408(%rbp), %rdi
+  movq -424(%rbp), %rsi
+  movq -448(%rbp), %rdx
+  movq -464(%rbp), %rcx
+  movq -472(%rbp), %r8
+  movq -496(%rbp), %r9
+  call phase_callee8@PLT
+  movslq %eax, %rax
+  addq $16, %rsp
+  movq %rax, -544(%rbp)
+  movabsq $2, %rax
+  movq %rax, -552(%rbp)
+  movq -544(%rbp), %rax
+  movq -552(%rbp), %r10
+  cmpq %r10, %rax
+  setne %al
+  movzbq %al, %rax
+  movq %rax, -560(%rbp)
+  cmpq $0, -560(%rbp)
+  je .Ls_native_f_1_edge_6
+  jmp .Ls_native_f_1_b_7
+.Ls_native_f_1_edge_6:
+  jmp .Ls_native_f_1_b_8
+.Ls_native_f_1_b_7:
+  movabsq $3, %rax
+  movq %rax, -568(%rbp)
+  movq -568(%rbp), %rax
+  leave
+  ret
+.Ls_native_f_1_b_8:
+  movq $0, -576(%rbp)
+  jmp .Ls_native_f_1_b_9
+.Ls_native_f_1_b_9:
+  movq $0, -584(%rbp)
+  movabsq $-1, %rax
+  movq %rax, -592(%rbp)
+  movabsq $11, %rax
+  movq %rax, -600(%rbp)
+  movq -592(%rbp), %rax
+  movq -600(%rbp), %r10
+  imulq %r10, %rax
+  movq %rax, -608(%rbp)
+  movabsq $2147483648, %rax
+  movq %rax, -616(%rbp)
+  movq -616(%rbp), %rax
+  movq %rax, -624(%rbp)
+  movabsq $0, %rax
+  movq %rax, -632(%rbp)
+  movabsq $4294967296, %rax
+  movq %rax, -640(%rbp)
+  movq -640(%rbp), %rax
+  movq %rax, -648(%rbp)
+  movabsq $55, %rax
+  movq %rax, -656(%rbp)
+  movabsq $-1, %rax
+  movq %rax, -664(%rbp)
+  movabsq $66, %rax
+  movq %rax, -672(%rbp)
+  movq -664(%rbp), %rax
+  movq -672(%rbp), %r10
+  imulq %r10, %rax
+  movq %rax, -680(%rbp)
+  movabsq $1099511627776, %rax
+  movq %rax, -688(%rbp)
+  movq -688(%rbp), %rax
+  movq %rax, -696(%rbp)
+  movabsq $-1, %rax
+  movq %rax, -704(%rbp)
+  movabsq $88, %rax
+  movq %rax, -712(%rbp)
+  movq -704(%rbp), %rax
+  movq -712(%rbp), %r10
+  imulq %r10, %rax
+  movq %rax, -720(%rbp)
+  pushq -720(%rbp)
+  pushq -696(%rbp)
+  movq -608(%rbp), %rdi
+  movq -624(%rbp), %rsi
+  movq -632(%rbp), %rdx
+  movq -648(%rbp), %rcx
+  movq -656(%rbp), %r8
+  movq -680(%rbp), %r9
+  call phase_callee8@PLT
+  movslq %eax, %rax
+  addq $16, %rsp
+  movq %rax, -728(%rbp)
+  movabsq $3, %rax
+  movq %rax, -736(%rbp)
+  movq -728(%rbp), %rax
+  movq -736(%rbp), %r10
+  cmpq %r10, %rax
+  setne %al
+  movzbq %al, %rax
+  movq %rax, -744(%rbp)
+  cmpq $0, -744(%rbp)
+  je .Ls_native_f_1_edge_9
+  jmp .Ls_native_f_1_b_10
+.Ls_native_f_1_edge_9:
+  jmp .Ls_native_f_1_b_11
+.Ls_native_f_1_b_10:
+  movabsq $4, %rax
+  movq %rax, -752(%rbp)
+  movq -752(%rbp), %rax
+  leave
+  ret
+.Ls_native_f_1_b_11:
+  movq $0, -760(%rbp)
+  jmp .Ls_native_f_1_b_12
+.Ls_native_f_1_b_12:
+  movq $0, -768(%rbp)
+  movabsq $-1, %rax
+  movq %rax, -776(%rbp)
+  movabsq $11, %rax
+  movq %rax, -784(%rbp)
+  movq -776(%rbp), %rax
+  movq -784(%rbp), %r10
+  imulq %r10, %rax
+  movq %rax, -792(%rbp)
+  movabsq $2147483648, %rax
+  movq %rax, -800(%rbp)
+  movq -800(%rbp), %rax
+  movq %rax, -808(%rbp)
+  movabsq $-1, %rax
+  movq %rax, -816(%rbp)
+  movabsq $33, %rax
+  movq %rax, -824(%rbp)
+  movq -816(%rbp), %rax
+  movq -824(%rbp), %r10
+  imulq %r10, %rax
+  movq %rax, -832(%rbp)
+  movabsq $0, %rax
+  movq %rax, -840(%rbp)
+  movq -840(%rbp), %rax
+  movq %rax, -848(%rbp)
+  movabsq $55, %rax
+  movq %rax, -856(%rbp)
+  movabsq $-1, %rax
+  movq %rax, -864(%rbp)
+  movabsq $66, %rax
+  movq %rax, -872(%rbp)
+  movq -864(%rbp), %rax
+  movq -872(%rbp), %r10
+  imulq %r10, %rax
+  movq %rax, -880(%rbp)
+  movabsq $1099511627776, %rax
+  movq %rax, -888(%rbp)
+  movq -888(%rbp), %rax
+  movq %rax, -896(%rbp)
+  movabsq $-1, %rax
+  movq %rax, -904(%rbp)
+  movabsq $88, %rax
+  movq %rax, -912(%rbp)
+  movq -904(%rbp), %rax
+  movq -912(%rbp), %r10
+  imulq %r10, %rax
+  movq %rax, -920(%rbp)
+  pushq -920(%rbp)
+  pushq -896(%rbp)
+  movq -792(%rbp), %rdi
+  movq -808(%rbp), %rsi
+  movq -832(%rbp), %rdx
+  movq -848(%rbp), %rcx
+  movq -856(%rbp), %r8
+  movq -880(%rbp), %r9
+  call phase_callee8@PLT
+  movslq %eax, %rax
+  addq $16, %rsp
+  movq %rax, -928(%rbp)
+  movabsq $4, %rax
+  movq %rax, -936(%rbp)
+  movq -928(%rbp), %rax
+  movq -936(%rbp), %r10
+  cmpq %r10, %rax
+  setne %al
+  movzbq %al, %rax
+  movq %rax, -944(%rbp)
+  cmpq $0, -944(%rbp)
+  je .Ls_native_f_1_edge_12
+  jmp .Ls_native_f_1_b_13
+.Ls_native_f_1_edge_12:
+  jmp .Ls_native_f_1_b_14
+.Ls_native_f_1_b_13:
+  movabsq $5, %rax
+  movq %rax, -952(%rbp)
+  movq -952(%rbp), %rax
+  leave
+  ret
+.Ls_native_f_1_b_14:
+  movq $0, -960(%rbp)
+  jmp .Ls_native_f_1_b_15
+.Ls_native_f_1_b_15:
+  movq $0, -968(%rbp)
+  movabsq $-1, %rax
+  movq %rax, -976(%rbp)
+  movabsq $11, %rax
+  movq %rax, -984(%rbp)
+  movq -976(%rbp), %rax
+  movq -984(%rbp), %r10
+  imulq %r10, %rax
+  movq %rax, -992(%rbp)
+  movabsq $2147483648, %rax
+  movq %rax, -1000(%rbp)
+  movq -1000(%rbp), %rax
+  movq %rax, -1008(%rbp)
+  movabsq $-1, %rax
+  movq %rax, -1016(%rbp)
+  movabsq $33, %rax
+  movq %rax, -1024(%rbp)
+  movq -1016(%rbp), %rax
+  movq -1024(%rbp), %r10
+  imulq %r10, %rax
+  movq %rax, -1032(%rbp)
+  movabsq $4294967296, %rax
+  movq %rax, -1040(%rbp)
+  movq -1040(%rbp), %rax
+  movq %rax, -1048(%rbp)
+  movabsq $0, %rax
+  movq %rax, -1056(%rbp)
+  movabsq $-1, %rax
+  movq %rax, -1064(%rbp)
+  movabsq $66, %rax
+  movq %rax, -1072(%rbp)
+  movq -1064(%rbp), %rax
+  movq -1072(%rbp), %r10
+  imulq %r10, %rax
+  movq %rax, -1080(%rbp)
+  movabsq $1099511627776, %rax
+  movq %rax, -1088(%rbp)
+  movq -1088(%rbp), %rax
+  movq %rax, -1096(%rbp)
+  movabsq $-1, %rax
+  movq %rax, -1104(%rbp)
+  movabsq $88, %rax
+  movq %rax, -1112(%rbp)
+  movq -1104(%rbp), %rax
+  movq -1112(%rbp), %r10
+  imulq %r10, %rax
+  movq %rax, -1120(%rbp)
+  pushq -1120(%rbp)
+  pushq -1096(%rbp)
+  movq -992(%rbp), %rdi
+  movq -1008(%rbp), %rsi
+  movq -1032(%rbp), %rdx
+  movq -1048(%rbp), %rcx
+  movq -1056(%rbp), %r8
+  movq -1080(%rbp), %r9
+  call phase_callee8@PLT
+  movslq %eax, %rax
+  addq $16, %rsp
+  movq %rax, -1128(%rbp)
+  movabsq $5, %rax
+  movq %rax, -1136(%rbp)
+  movq -1128(%rbp), %rax
+  movq -1136(%rbp), %r10
+  cmpq %r10, %rax
+  setne %al
+  movzbq %al, %rax
+  movq %rax, -1144(%rbp)
+  cmpq $0, -1144(%rbp)
+  je .Ls_native_f_1_edge_15
+  jmp .Ls_native_f_1_b_16
+.Ls_native_f_1_edge_15:
+  jmp .Ls_native_f_1_b_17
+.Ls_native_f_1_b_16:
+  movabsq $6, %rax
+  movq %rax, -1152(%rbp)
+  movq -1152(%rbp), %rax
+  leave
+  ret
+.Ls_native_f_1_b_17:
+  movq $0, -1160(%rbp)
+  jmp .Ls_native_f_1_b_18
+.Ls_native_f_1_b_18:
+  movq $0, -1168(%rbp)
+  movabsq $-1, %rax
+  movq %rax, -1176(%rbp)
+  movabsq $11, %rax
+  movq %rax, -1184(%rbp)
+  movq -1176(%rbp), %rax
+  movq -1184(%rbp), %r10
+  imulq %r10, %rax
+  movq %rax, -1192(%rbp)
+  movabsq $2147483648, %rax
+  movq %rax, -1200(%rbp)
+  movq -1200(%rbp), %rax
+  movq %rax, -1208(%rbp)
+  movabsq $-1, %rax
+  movq %rax, -1216(%rbp)
+  movabsq $33, %rax
+  movq %rax, -1224(%rbp)
+  movq -1216(%rbp), %rax
+  movq -1224(%rbp), %r10
+  imulq %r10, %rax
+  movq %rax, -1232(%rbp)
+  movabsq $4294967296, %rax
+  movq %rax, -1240(%rbp)
+  movq -1240(%rbp), %rax
+  movq %rax, -1248(%rbp)
+  movabsq $55, %rax
+  movq %rax, -1256(%rbp)
+  movabsq $0, %rax
+  movq %rax, -1264(%rbp)
+  movabsq $1099511627776, %rax
+  movq %rax, -1272(%rbp)
+  movq -1272(%rbp), %rax
+  movq %rax, -1280(%rbp)
+  movabsq $-1, %rax
+  movq %rax, -1288(%rbp)
+  movabsq $88, %rax
+  movq %rax, -1296(%rbp)
+  movq -1288(%rbp), %rax
+  movq -1296(%rbp), %r10
+  imulq %r10, %rax
+  movq %rax, -1304(%rbp)
+  pushq -1304(%rbp)
+  pushq -1280(%rbp)
+  movq -1192(%rbp), %rdi
+  movq -1208(%rbp), %rsi
+  movq -1232(%rbp), %rdx
+  movq -1248(%rbp), %rcx
+  movq -1256(%rbp), %r8
+  movq -1264(%rbp), %r9
+  call phase_callee8@PLT
+  movslq %eax, %rax
+  addq $16, %rsp
+  movq %rax, -1312(%rbp)
+  movabsq $6, %rax
+  movq %rax, -1320(%rbp)
+  movq -1312(%rbp), %rax
+  movq -1320(%rbp), %r10
+  cmpq %r10, %rax
+  setne %al
+  movzbq %al, %rax
+  movq %rax, -1328(%rbp)
+  cmpq $0, -1328(%rbp)
+  je .Ls_native_f_1_edge_18
+  jmp .Ls_native_f_1_b_19
+.Ls_native_f_1_edge_18:
+  jmp .Ls_native_f_1_b_20
+.Ls_native_f_1_b_19:
+  movabsq $7, %rax
+  movq %rax, -1336(%rbp)
+  movq -1336(%rbp), %rax
+  leave
+  ret
+.Ls_native_f_1_b_20:
+  movq $0, -1344(%rbp)
+  jmp .Ls_native_f_1_b_21
+.Ls_native_f_1_b_21:
+  movq $0, -1352(%rbp)
+  movabsq $-1, %rax
+  movq %rax, -1360(%rbp)
+  movabsq $11, %rax
+  movq %rax, -1368(%rbp)
+  movq -1360(%rbp), %rax
+  movq -1368(%rbp), %r10
+  imulq %r10, %rax
+  movq %rax, -1376(%rbp)
+  movabsq $2147483648, %rax
+  movq %rax, -1384(%rbp)
+  movq -1384(%rbp), %rax
+  movq %rax, -1392(%rbp)
+  movabsq $-1, %rax
+  movq %rax, -1400(%rbp)
+  movabsq $33, %rax
+  movq %rax, -1408(%rbp)
+  movq -1400(%rbp), %rax
+  movq -1408(%rbp), %r10
+  imulq %r10, %rax
+  movq %rax, -1416(%rbp)
+  movabsq $4294967296, %rax
+  movq %rax, -1424(%rbp)
+  movq -1424(%rbp), %rax
+  movq %rax, -1432(%rbp)
+  movabsq $55, %rax
+  movq %rax, -1440(%rbp)
+  movabsq $-1, %rax
+  movq %rax, -1448(%rbp)
+  movabsq $66, %rax
+  movq %rax, -1456(%rbp)
+  movq -1448(%rbp), %rax
+  movq -1456(%rbp), %r10
+  imulq %r10, %rax
+  movq %rax, -1464(%rbp)
+  movabsq $0, %rax
+  movq %rax, -1472(%rbp)
+  movq -1472(%rbp), %rax
+  movq %rax, -1480(%rbp)
+  movabsq $-1, %rax
+  movq %rax, -1488(%rbp)
+  movabsq $88, %rax
+  movq %rax, -1496(%rbp)
+  movq -1488(%rbp), %rax
+  movq -1496(%rbp), %r10
+  imulq %r10, %rax
+  movq %rax, -1504(%rbp)
+  pushq -1504(%rbp)
+  pushq -1480(%rbp)
+  movq -1376(%rbp), %rdi
+  movq -1392(%rbp), %rsi
+  movq -1416(%rbp), %rdx
+  movq -1432(%rbp), %rcx
+  movq -1440(%rbp), %r8
+  movq -1464(%rbp), %r9
+  call phase_callee8@PLT
+  movslq %eax, %rax
+  addq $16, %rsp
+  movq %rax, -1512(%rbp)
+  movabsq $7, %rax
+  movq %rax, -1520(%rbp)
+  movq -1512(%rbp), %rax
+  movq -1520(%rbp), %r10
+  cmpq %r10, %rax
+  setne %al
+  movzbq %al, %rax
+  movq %rax, -1528(%rbp)
+  cmpq $0, -1528(%rbp)
+  je .Ls_native_f_1_edge_21
+  jmp .Ls_native_f_1_b_22
+.Ls_native_f_1_edge_21:
+  jmp .Ls_native_f_1_b_23
+.Ls_native_f_1_b_22:
+  movabsq $8, %rax
+  movq %rax, -1536(%rbp)
+  movq -1536(%rbp), %rax
+  leave
+  ret
+.Ls_native_f_1_b_23:
+  movq $0, -1544(%rbp)
+  jmp .Ls_native_f_1_b_24
+.Ls_native_f_1_b_24:
+  movq $0, -1552(%rbp)
+  movabsq $-1, %rax
+  movq %rax, -1560(%rbp)
+  movabsq $11, %rax
+  movq %rax, -1568(%rbp)
+  movq -1560(%rbp), %rax
+  movq -1568(%rbp), %r10
+  imulq %r10, %rax
+  movq %rax, -1576(%rbp)
+  movabsq $2147483648, %rax
+  movq %rax, -1584(%rbp)
+  movq -1584(%rbp), %rax
+  movq %rax, -1592(%rbp)
+  movabsq $-1, %rax
+  movq %rax, -1600(%rbp)
+  movabsq $33, %rax
+  movq %rax, -1608(%rbp)
+  movq -1600(%rbp), %rax
+  movq -1608(%rbp), %r10
+  imulq %r10, %rax
+  movq %rax, -1616(%rbp)
+  movabsq $4294967296, %rax
+  movq %rax, -1624(%rbp)
+  movq -1624(%rbp), %rax
+  movq %rax, -1632(%rbp)
+  movabsq $55, %rax
+  movq %rax, -1640(%rbp)
+  movabsq $-1, %rax
+  movq %rax, -1648(%rbp)
+  movabsq $66, %rax
+  movq %rax, -1656(%rbp)
+  movq -1648(%rbp), %rax
+  movq -1656(%rbp), %r10
+  imulq %r10, %rax
+  movq %rax, -1664(%rbp)
+  movabsq $1099511627776, %rax
+  movq %rax, -1672(%rbp)
+  movq -1672(%rbp), %rax
+  movq %rax, -1680(%rbp)
+  movabsq $0, %rax
+  movq %rax, -1688(%rbp)
+  pushq -1688(%rbp)
+  pushq -1680(%rbp)
+  movq -1576(%rbp), %rdi
+  movq -1592(%rbp), %rsi
+  movq -1616(%rbp), %rdx
+  movq -1632(%rbp), %rcx
+  movq -1640(%rbp), %r8
+  movq -1664(%rbp), %r9
+  call phase_callee8@PLT
+  movslq %eax, %rax
+  addq $16, %rsp
+  movq %rax, -1696(%rbp)
+  movabsq $8, %rax
+  movq %rax, -1704(%rbp)
+  movq -1696(%rbp), %rax
+  movq -1704(%rbp), %r10
+  cmpq %r10, %rax
+  setne %al
+  movzbq %al, %rax
+  movq %rax, -1712(%rbp)
+  cmpq $0, -1712(%rbp)
+  je .Ls_native_f_1_edge_24
+  jmp .Ls_native_f_1_b_25
+.Ls_native_f_1_edge_24:
+  jmp .Ls_native_f_1_b_26
+.Ls_native_f_1_b_25:
+  movabsq $9, %rax
+  movq %rax, -1720(%rbp)
+  movq -1720(%rbp), %rax
+  leave
+  ret
+.Ls_native_f_1_b_26:
+  movq $0, -1728(%rbp)
+  jmp .Ls_native_f_1_b_27
+.Ls_native_f_1_b_27:
+  movq $0, -1736(%rbp)
+  movabsq $0, %rax
+  movq %rax, -1744(%rbp)
+  movq -1744(%rbp), %rax
+  leave
+  ret
+.size s_native_fn_1, .-s_native_fn_1
+.globl s_native_entry
+.type s_native_entry, @function
+s_native_entry:
+  jmp s_native_fn_1
+.size s_native_entry, .-s_native_entry
+.Ls_native_divzero:
+  movl $86, %edi
+  movl $60, %eax
+  syscall
+  ud2
+.section .note.GNU-stack,"",@progbits
+.text
+.Ls_native_bounds:
+  movl $87, %edi
+  movl $60, %eax
+  syscall
+  ud2
+.text
+.globl _start
+.type _start, @function
+_start:
+  andq $-16, %rsp
+  call s_native_entry
+  movq %rax, %rdi
+  movl $60, %eax
+  syscall
+  ud2
+.Ls_native_arg_error:
+  movl $2, %edi
+  movl $60, %eax
+  syscall
+  ud2
+.size _start, .-_start
+.section .note.GNU-stack,"",@progbits

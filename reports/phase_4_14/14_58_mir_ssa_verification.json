@@ -1,0 +1,1 @@
+{"status":"PENDING","evidence":"Native S high-bit operations and return pass through MIR and SSA validation; earlier metadata helper check covered four names.","limitations":"Actual full MIR and SSA dumps, mixed-width source-to-SSA preservation and complete high-bit constant preservation diagnostics were not produced; hosted fixture still fails."}

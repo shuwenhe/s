@@ -1,0 +1,1 @@
+{"status":"PENDING","passed_scoped":{"source":"14_7_tests/u64_ops/main.s","build_exit":0,"run_exit":0,"scope":"same-type unsigned ordering and signed negative ordering across sign bit","assembly":"14_7_ops_assembly.txt","instructions":"unsigned setb/seta; signed setl/setg"},"remaining":"complete boundary and conversion matrix"}

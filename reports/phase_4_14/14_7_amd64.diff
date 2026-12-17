@@ -1,0 +1,15 @@
+--- /tmp/neurx-phase4143-s-build/src/cmd/compile/internal/codegen/amd64_program.s	2026-12-17 16:29:20.444541347 +0800
++++ src/cmd/compile/internal/codegen/amd64_program.s	2026-12-17 16:56:39.562539720 +0800
+@@ -195,6 +195,12 @@
+         if op == "cmp_le" { instruction = "setle" }
+         if op == "cmp_gt" { instruction = "setg" }
+         if op == "cmp_ge" { instruction = "setge" }
++        if ssa_value_type(function_data.blocks, value.operands[0]) == "u64" {
++            if op == "cmp_lt" { instruction = "setb" }
++            if op == "cmp_le" { instruction = "setbe" }
++            if op == "cmp_gt" { instruction = "seta" }
++            if op == "cmp_ge" { instruction = "setae" }
++        }
+         return "  movq " + amd64_slot(values, value.operands[0]) + ", %rax\n  movq " + amd64_slot(values, value.operands[1]) + ", %r10\n  cmpq %r10, %rax\n  " + instruction + " %al\n  movzbq %al, %rax\n  movq %rax, " + slot + "\n"
+     }
+     if op == "const_int" {
