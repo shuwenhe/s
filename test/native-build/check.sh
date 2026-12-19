@@ -67,10 +67,14 @@ expect_status "$work/changed" 7 30
 sed 's/left \* right/left - right/' "$source_file" > "$work/subtract.s"
 timeout 30s "$compiler" build "$work/subtract.s" -o "$work/subtract"
 expect_status "$work/subtract" 7 8
-printf 'package main\nfunc main() int { if true { return 1 }; return 2 }\n' > "$work/unsupported.s"
-if timeout 10s "$compiler" build "$work/unsupported.s" -o "$work/unsupported"; then
-    echo 'unsupported source accepted' >&2; exit 1
+printf 'package main\nfunc main() int { if true { return 1 }; return 2 }\n' > "$work/conditional.s"
+timeout 10s "$compiler" build "$work/conditional.s" -o "$work/conditional"
+expect_status "$work/conditional" 0 1
+printf 'package main\nfunc main() int { if 1 { return 1 }; return 2 }\n' > "$work/unsupported.s"
+if timeout 10s "$compiler" build "$work/unsupported.s" -o "$work/unsupported" > "$work/unsupported.log" 2>&1; then
+    echo 'non-boolean condition accepted' >&2; exit 1
 fi
+grep -Fq 'if condition must be bool' "$work/unsupported.log"
 test ! -e "$work/unsupported"
 cat > "$work/shadowed-call.s" <<'SHADOW'
 package main
